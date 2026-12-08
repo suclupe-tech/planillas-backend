@@ -210,7 +210,7 @@ public class BoletaPagoPdfService {
         Paragraph titulo = new Paragraph();
         titulo.setLeading(13);
         titulo.setAlignment(Element.ALIGN_CENTER);
-        titulo.add(new Chunk("BOLETA DE PAGO\n", F_TITULO));
+        titulo.add(new Chunk("CTS".equals(b.getPeriodoTipo()) ? "LIQUIDACIÓN CTS\n" : "BOLETA DE PAGO\n", F_TITULO));
         titulo.add(new Chunk(texto(b.getPeriodoNombre()) + "\n", F_SUBTITULO));
         titulo.add(new Chunk("Del " + fecha(b.getPeriodoFechaInicio()) + " al " + fecha(b.getPeriodoFechaFin()), F_SUBTITULO));
 
@@ -308,8 +308,7 @@ public class BoletaPagoPdfService {
                 interna.addCell(celdaLinea(monto(linea.getMonto()), Element.ALIGN_RIGHT, F_TEXTO));
                 usadas++;
 
-                String detalle = detalleConcepto(linea);
-                if (detalle != null) {
+                for (String detalle : detalleConcepto(linea)) {
                     interna.addCell(filaCompleta("   " + detalle, F_TEXTO_GRIS));
                     usadas++;
                 }
@@ -355,7 +354,7 @@ public class BoletaPagoPdfService {
 
         Paragraph netoTexto = new Paragraph();
         netoTexto.setAlignment(Element.ALIGN_RIGHT);
-        netoTexto.add(new Chunk("NETO A PAGAR\n", F_LABEL));
+        netoTexto.add(new Chunk("CTS".equals(b.getPeriodoTipo()) ? "MONTO A DEPOSITAR\n" : "NETO A PAGAR\n", F_LABEL));
         netoTexto.add(new Chunk("S/ " + monto(b.getNetoPagar()), F_NETO));
 
         PdfPCell derecha = new PdfPCell(netoTexto);
@@ -436,25 +435,22 @@ public class BoletaPagoPdfService {
      * Detalle bajo el concepto: horas extra ("2 h al 25% + 1 h al 35%")
      * y sueldo prorrateado ("15 de 30 días").
      */
-    private String detalleConcepto(BoletaPagoDetalleDTO linea) {
+    private List<String> detalleConcepto(BoletaPagoDetalleDTO linea) {
         String obs = linea.getObservacion();
         if (obs == null) {
-            return null;
+            return List.of();
         }
-        if ("HORAS_EXTRA".equals(linea.getConceptoCodigo()) && obs.contains(" h al ")) {
-            return obs;
-        }
-        if ("SUELDO_BASICO".equals(linea.getConceptoCodigo()) && obs.endsWith(" días")) {
-            return obs;
-        }
-        return null;
+        boolean mostrar = ("HORAS_EXTRA".equals(linea.getConceptoCodigo()) && obs.contains(" h al "))
+                || ("SUELDO_BASICO".equals(linea.getConceptoCodigo()) && obs.endsWith(" días"))
+                || ("CTS".equals(linea.getConceptoCodigo()) && obs.startsWith("Sueldo "));
+        return mostrar ? List.of(obs.split("\n")) : List.of();
     }
 
     private int filasDe(List<BoletaPagoDetalleDTO> lineas) {
         if (lineas == null || lineas.isEmpty()) {
             return 1;
         }
-        return lineas.size() + (int) lineas.stream().filter(l -> detalleConcepto(l) != null).count();
+        return lineas.size() + lineas.stream().mapToInt(l -> detalleConcepto(l).size()).sum();
     }
 
     private PdfPCell filaCompleta(String texto, Font font) {
@@ -540,6 +536,9 @@ public class BoletaPagoPdfService {
         if ("GRATIFICACION".equals(tipo)) {
             return "Gratificación";
         }
+        if ("CTS".equals(tipo)) {
+            return "CTS";
+        }
         if ("MENSUAL".equals(tipo)) {
             return "Mensual";
         }
@@ -565,7 +564,10 @@ public class BoletaPagoPdfService {
     }
 
     private String horas(BigDecimal valor) {
-        if (valor == null || valor.signum() == 0) {
+        if (valor == null) {
+            return "-";
+        }
+        if (valor.signum() == 0) {
             return "0";
         }
         return valor.stripTrailingZeros().toPlainString();
