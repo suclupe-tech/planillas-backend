@@ -22,4 +22,6 @@ public interface AsistenciaRepository extends JpaRepository<Asistencia, Long> {
     );
 
     boolean existsByTrabajadorIdAndFecha(Long trabajadorId, LocalDate fecha);
+
+    boolean existsByTrabajadorIdAndFechaAndIdNot(Long trabajadorId, LocalDate fecha, Long id);
 }
