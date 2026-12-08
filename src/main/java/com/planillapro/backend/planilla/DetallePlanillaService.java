@@ -32,6 +32,8 @@ import com.planillapro.backend.planilla.calculo.CalculadoraCts;
 import com.planillapro.backend.planilla.calculo.CalculadoraLiquidacion;
 import com.planillapro.backend.liquidacion.LiquidacionCese;
 import com.planillapro.backend.liquidacion.LiquidacionCeseRepository;
+import com.planillapro.backend.vacacion.Vacacion;
+import com.planillapro.backend.vacacion.VacacionRepository;
 import com.planillapro.backend.planilla.calculo.CalculadoraGratificacion;
 import com.planillapro.backend.planilla.calculo.CalculadoraHorasExtra;
 import com.planillapro.backend.planilla.calculo.CalculadoraPlanilla;
@@ -66,6 +68,7 @@ public class DetallePlanillaService {
     private final CalculadoraCts calculadoraCts;
     private final CalculadoraLiquidacion calculadoraLiquidacion;
     private final LiquidacionCeseRepository liquidacionCeseRepository;
+    private final VacacionRepository vacacionRepository;
 
     public DetallePlanillaService(
             DetallePlanillaRepository detallePlanillaRepository,
@@ -81,7 +84,8 @@ public class DetallePlanillaService {
             CalculadoraHorasExtra calculadoraHorasExtra,
             CalculadoraCts calculadoraCts,
             CalculadoraLiquidacion calculadoraLiquidacion,
-            LiquidacionCeseRepository liquidacionCeseRepository
+            LiquidacionCeseRepository liquidacionCeseRepository,
+            VacacionRepository vacacionRepository
     ) {
         this.detallePlanillaRepository = detallePlanillaRepository;
         this.periodoPlanillaRepository = periodoPlanillaRepository;
@@ -97,6 +101,7 @@ public class DetallePlanillaService {
         this.calculadoraCts = calculadoraCts;
         this.calculadoraLiquidacion = calculadoraLiquidacion;
         this.liquidacionCeseRepository = liquidacionCeseRepository;
+        this.vacacionRepository = vacacionRepository;
     }
 
     @Transactional
@@ -841,6 +846,7 @@ public class DetallePlanillaService {
         Map<String, ConceptoPlanilla> conceptos = buscarConceptos(CODIGOS_AUTOMATICOS_MENSUAL);
         ConceptoPlanilla conceptoHorasExtra = conceptos.get(CalculadoraHorasExtra.HORAS_EXTRA);
         ConceptoPlanilla conceptoSueldo = conceptos.get(SUELDO_BASICO);
+        ConceptoPlanilla conceptoVacaciones = conceptos.get(REMUNERACION_VACACIONAL);
         CalculadoraHorasExtra.Parametros parametrosHorasExtra = obtenerParametrosHorasExtra(fecha);
 
         for (Trabajador trabajador : trabajadores) {
@@ -856,12 +862,25 @@ public class DetallePlanillaService {
                 continue;
             }
 
-            BigDecimal sueldo = sueldoProrrateado(trabajador.getSueldoBase(), dias);
+            // Los días de vacaciones se pagan como remuneración vacacional, no como sueldo.
+            // El total del mes no cambia: sueldo + vacaciones = sueldo de los días contratados.
+            List<Vacacion> vacacionesMes = vacacionesEnPeriodo(periodo, trabajador);
+            int diasVacaciones = Math.min(dias, diasEnPeriodo(vacacionesMes, periodo, trabajador));
+            BigDecimal sueldoDelMes = sueldoProrrateado(trabajador.getSueldoBase(), dias);
+            BigDecimal remuneracionVacacional = sueldoProrrateado(trabajador.getSueldoBase(), diasVacaciones)
+                    .min(sueldoDelMes);
+            if (diasVacaciones == 0) {
+                remuneracionVacacional = BigDecimal.ZERO;
+            }
+            BigDecimal sueldo = sueldoDelMes.subtract(remuneracionVacacional);
+            int diasTrabajo = dias - diasVacaciones;
             String observacionSueldo = null;
 
             if (dias < DIAS_MES) {
-                observacionSueldo = dias + " de " + DIAS_MES + " días";
                 prorrateados++;
+            }
+            if (diasTrabajo < DIAS_MES) {
+                observacionSueldo = diasTrabajo + " de " + DIAS_MES + " días";
             }
 
             ParametrosCalculo parametros = obtenerParametros(trabajador, fecha);
@@ -884,14 +903,22 @@ public class DetallePlanillaService {
                     tieneHijos,
                     sumarIngresosManuales(detalles, ConceptoPlanilla::getAfectaAfpOnp)
                             .add(afecto(conceptoSueldo.getAfectaAfpOnp(), sueldo))
+                            .add(afecto(conceptoVacaciones.getAfectaAfpOnp(), remuneracionVacacional))
                             .add(afecto(conceptoHorasExtra.getAfectaAfpOnp(), montoHorasExtra)),
                     sumarIngresosManuales(detalles, ConceptoPlanilla::getAfectaEssalud)
                             .add(afecto(conceptoSueldo.getAfectaEssalud(), sueldo))
+                            .add(afecto(conceptoVacaciones.getAfectaEssalud(), remuneracionVacacional))
                             .add(afecto(conceptoHorasExtra.getAfectaEssalud(), montoHorasExtra))
             );
 
             List<LineaCalculo> lineas = new java.util.ArrayList<>();
-            lineas.add(new LineaCalculo(SUELDO_BASICO, sueldo, observacionSueldo));
+            if (sueldo.signum() > 0) {
+                lineas.add(new LineaCalculo(SUELDO_BASICO, sueldo, observacionSueldo));
+            }
+            if (remuneracionVacacional.signum() > 0) {
+                lineas.add(new LineaCalculo(REMUNERACION_VACACIONAL, remuneracionVacacional,
+                        descripcionVacaciones(diasVacaciones, vacacionesMes)));
+            }
             if (montoHorasExtra.signum() > 0) {
                 lineas.add(new LineaCalculo(CalculadoraHorasExtra.HORAS_EXTRA, montoHorasExtra,
                         descripcionHorasExtra(horasExtra, parametrosHorasExtra)));
@@ -947,6 +974,41 @@ public class DetallePlanillaService {
 
     private static final int DIAS_MES = 30;
     private static final String SUELDO_BASICO = "SUELDO_BASICO";
+    private static final String REMUNERACION_VACACIONAL = "REMUNERACION_VACACIONAL";
+    private static final java.time.format.DateTimeFormatter DIA_MES = java.time.format.DateTimeFormatter.ofPattern("dd/MM");
+
+    private List<Vacacion> vacacionesEnPeriodo(PeriodoPlanilla periodo, Trabajador trabajador) {
+        return vacacionRepository.findByTrabajadorIdAndFechaInicioLessThanEqualAndFechaFinGreaterThanEqual(
+                trabajador.getId(), periodo.getFechaFin(), periodo.getFechaInicio());
+    }
+
+    /** Días de vacaciones dentro del periodo y del tiempo contratado. */
+    static int diasEnPeriodo(List<Vacacion> vacaciones, PeriodoPlanilla periodo, Trabajador trabajador) {
+        LocalDate desde = periodo.getFechaInicio();
+        LocalDate hasta = periodo.getFechaFin();
+        if (trabajador.getFechaIngreso() != null && trabajador.getFechaIngreso().isAfter(desde)) {
+            desde = trabajador.getFechaIngreso();
+        }
+        if (trabajador.getFechaCese() != null && trabajador.getFechaCese().isBefore(hasta)) {
+            hasta = trabajador.getFechaCese();
+        }
+        int total = 0;
+        for (Vacacion v : vacaciones) {
+            LocalDate inicio = v.getFechaInicio().isBefore(desde) ? desde : v.getFechaInicio();
+            LocalDate fin = v.getFechaFin().isAfter(hasta) ? hasta : v.getFechaFin();
+            if (!fin.isBefore(inicio)) {
+                total += (int) ChronoUnit.DAYS.between(inicio, fin) + 1;
+            }
+        }
+        return total;
+    }
+
+    private static String descripcionVacaciones(int dias, List<Vacacion> vacaciones) {
+        String rangos = vacaciones.stream()
+                .map(v -> v.getFechaInicio().format(DIA_MES) + " – " + v.getFechaFin().format(DIA_MES))
+                .collect(Collectors.joining(", "));
+        return dias + (dias == 1 ? " día de vacaciones (" : " días de vacaciones (") + rangos + ")";
+    }
 
     /** Conceptos que el sistema recalcula en cada planilla mensual (los manuales no se tocan). */
     private static final Set<String> CODIGOS_AUTOMATICOS_MENSUAL;
@@ -955,6 +1017,7 @@ public class DetallePlanillaService {
         Set<String> codigos = new HashSet<>(CalculadoraPlanilla.CONCEPTOS_AUTOMATICOS);
         codigos.add(CalculadoraHorasExtra.HORAS_EXTRA);
         codigos.add(SUELDO_BASICO);
+        codigos.add(REMUNERACION_VACACIONAL);
         CODIGOS_AUTOMATICOS_MENSUAL = Set.copyOf(codigos);
     }
 
@@ -1041,6 +1104,7 @@ public class DetallePlanillaService {
             String detalle = switch (concepto.getCodigo()) {
                 case CalculadoraHorasExtra.HORAS_EXTRA -> "Las horas extra se pagan desde el registro de asistencia.";
                 case SUELDO_BASICO -> "El sueldo básico se toma de la ficha del trabajador y los días laborados.";
+                case REMUNERACION_VACACIONAL -> "Las vacaciones se pagan desde el registro de vacaciones del trabajador.";
                 default -> "Este concepto se calcula automáticamente al generar la planilla.";
             };
             throw new BusinessException(detalle);
