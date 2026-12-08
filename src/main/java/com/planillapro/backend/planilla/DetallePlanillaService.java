@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.HashSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -28,6 +29,7 @@ import com.planillapro.backend.planilla.dto.ResumenPlanillaTrabajadorDTO;
 import com.planillapro.backend.asistencia.Asistencia;
 import com.planillapro.backend.asistencia.AsistenciaRepository;
 import com.planillapro.backend.planilla.calculo.CalculadoraGratificacion;
+import com.planillapro.backend.planilla.calculo.CalculadoraHorasExtra;
 import com.planillapro.backend.planilla.calculo.CalculadoraPlanilla;
 import com.planillapro.backend.planilla.calculo.DatosTrabajadorCalculo;
 import com.planillapro.backend.planilla.calculo.LineaCalculo;
@@ -54,6 +56,7 @@ public class DetallePlanillaService {
     private final CalculadoraGratificacion calculadoraGratificacion;
     private final ParametroLegalService parametroLegalService;
     private final AsistenciaRepository asistenciaRepository;
+    private final CalculadoraHorasExtra calculadoraHorasExtra;
 
     public DetallePlanillaService(
             DetallePlanillaRepository detallePlanillaRepository,
@@ -65,7 +68,8 @@ public class DetallePlanillaService {
             CalculadoraPlanilla calculadoraPlanilla,
             CalculadoraGratificacion calculadoraGratificacion,
             ParametroLegalService parametroLegalService,
-            AsistenciaRepository asistenciaRepository
+            AsistenciaRepository asistenciaRepository,
+            CalculadoraHorasExtra calculadoraHorasExtra
     ) {
         this.detallePlanillaRepository = detallePlanillaRepository;
         this.periodoPlanillaRepository = periodoPlanillaRepository;
@@ -77,6 +81,7 @@ public class DetallePlanillaService {
         this.calculadoraGratificacion = calculadoraGratificacion;
         this.parametroLegalService = parametroLegalService;
         this.asistenciaRepository = asistenciaRepository;
+        this.calculadoraHorasExtra = calculadoraHorasExtra;
     }
 
     @Transactional
@@ -101,6 +106,8 @@ public class DetallePlanillaService {
 
         ConceptoPlanilla concepto = conceptoPlanillaRepository.findById(request.getConceptoPlanillaId())
                 .orElseThrow(() -> new ResourceNotFoundException("Concepto de planilla no encontrado"));
+
+        validarConceptoManual(periodo, concepto);
 
         if (detallePlanillaRepository.existsByPeriodoPlanillaIdAndTrabajadorIdAndConceptoPlanillaId(
                 request.getPeriodoPlanillaId(),
@@ -156,6 +163,8 @@ public class DetallePlanillaService {
                 .orElseThrow(() -> new ResourceNotFoundException("Concepto de planilla no encontrado"));
 
         validarAccesoEmpresa(nuevoPeriodo.getEmpresa().getId());
+
+        validarConceptoManual(nuevoPeriodo, concepto);
         validarAccesoEmpresa(trabajador.getEmpresa().getId());
 
         if ("CERRADO".equals(nuevoPeriodo.getEstado())) {
@@ -437,7 +446,7 @@ public class DetallePlanillaService {
                         + ". Detalles de sueldo creados: "
                         + detallesCreados
                         + (esMensual
-                                ? ". Se calcularon asignación familiar, AFP/ONP y EsSalud."
+                                ? ". Se calcularon asignación familiar, horas extra, AFP/ONP y EsSalud."
                                 : ". Periodo no MENSUAL: no se calcularon AFP/ONP ni EsSalud.")
         );
 
@@ -611,12 +620,7 @@ public class DetallePlanillaService {
         response.setPeriodoFechaInicio(periodo.getFechaInicio());
         response.setPeriodoFechaFin(periodo.getFechaFin());
         response.setDiasLaborados(calcularDiasLaborados(periodo, trabajador));
-        response.setHorasExtra(asistenciaRepository
-                .findByTrabajadorIdAndFechaBetweenOrderByFechaDesc(
-                        trabajadorId, periodo.getFechaInicio(), periodo.getFechaFin())
-                .stream()
-                .map(Asistencia::getHorasExtra)
-                .filter(Objects::nonNull)
+        response.setHorasExtra(horasExtraPorDia(periodo, trabajador).stream()
                 .reduce(BigDecimal.ZERO, BigDecimal::add));
 
         return response;
@@ -635,30 +639,120 @@ public class DetallePlanillaService {
         LocalDate fecha = periodo.getFechaFin();
         String regimenLaboral = periodo.getEmpresa().getRegimenLaboral();
 
-        Map<String, ConceptoPlanilla> conceptos = buscarConceptos(CalculadoraPlanilla.CONCEPTOS_AUTOMATICOS);
+        Map<String, ConceptoPlanilla> conceptos = buscarConceptos(CODIGOS_AUTOMATICOS_MENSUAL);
+        ConceptoPlanilla conceptoHorasExtra = conceptos.get(CalculadoraHorasExtra.HORAS_EXTRA);
+        CalculadoraHorasExtra.Parametros parametrosHorasExtra = obtenerParametrosHorasExtra(fecha);
 
         for (Trabajador trabajador : trabajadores) {
             List<DetallePlanilla> detalles = detallePlanillaRepository
                     .findByPeriodoPlanillaIdAndTrabajadorId(periodo.getId(), trabajador.getId());
 
+            ParametrosCalculo parametros = obtenerParametros(trabajador, fecha);
+            boolean tieneHijos = Boolean.TRUE.equals(trabajador.getTieneAsignacionFamiliar());
+
+            // 1. Horas extra desde asistencia. Se calculan primero porque pagan AFP/ONP y EsSalud.
+            BigDecimal remuneracionMensual = trabajador.getSueldoBase()
+                    .add(calculadoraPlanilla.asignacionFamiliar(regimenLaboral, tieneHijos, parametros));
+            CalculadoraHorasExtra.Resultado horasExtra = calculadoraHorasExtra.calcular(
+                    remuneracionMensual, horasExtraPorDia(periodo, trabajador), parametrosHorasExtra);
+            BigDecimal montoHorasExtra = horasExtra.monto();
+
+            // 2. AFP/ONP, EsSalud y asignación familiar sobre los ingresos + horas extra.
             DatosTrabajadorCalculo datos = new DatosTrabajadorCalculo(
                     regimenLaboral,
                     trabajador.getSistemaPension(),
                     trabajador.getAfp(),
                     trabajador.getTipoComisionAfp(),
-                    Boolean.TRUE.equals(trabajador.getTieneAsignacionFamiliar()),
-                    sumarIngresosManuales(detalles, ConceptoPlanilla::getAfectaAfpOnp),
+                    tieneHijos,
+                    sumarIngresosManuales(detalles, ConceptoPlanilla::getAfectaAfpOnp)
+                            .add(afecto(conceptoHorasExtra.getAfectaAfpOnp(), montoHorasExtra)),
                     sumarIngresosManuales(detalles, ConceptoPlanilla::getAfectaEssalud)
+                            .add(afecto(conceptoHorasExtra.getAfectaEssalud(), montoHorasExtra))
             );
 
-            List<LineaCalculo> lineas = calculadoraPlanilla.calcular(
-                    datos,
-                    obtenerParametros(trabajador, fecha)
-            );
+            List<LineaCalculo> lineas = new java.util.ArrayList<>();
+            if (montoHorasExtra.signum() > 0) {
+                lineas.add(new LineaCalculo(CalculadoraHorasExtra.HORAS_EXTRA, montoHorasExtra));
+            }
+            lineas.addAll(calculadoraPlanilla.calcular(datos, parametros));
 
-            guardarLineas(periodo, trabajador, detalles, lineas, conceptos,
-                    CalculadoraPlanilla.CONCEPTOS_AUTOMATICOS);
+            guardarLineas(periodo, trabajador, detalles, lineas, conceptos, CODIGOS_AUTOMATICOS_MENSUAL);
+
+            if (montoHorasExtra.signum() > 0) {
+                anotarHorasExtra(periodo, trabajador, horasExtra, parametrosHorasExtra);
+            }
         }
+    }
+
+    /** Conceptos que el sistema recalcula en cada planilla mensual (los manuales no se tocan). */
+    private static final Set<String> CODIGOS_AUTOMATICOS_MENSUAL;
+
+    static {
+        Set<String> codigos = new HashSet<>(CalculadoraPlanilla.CONCEPTOS_AUTOMATICOS);
+        codigos.add(CalculadoraHorasExtra.HORAS_EXTRA);
+        CODIGOS_AUTOMATICOS_MENSUAL = Set.copyOf(codigos);
+    }
+
+    private static BigDecimal afecto(Boolean afecta, BigDecimal monto) {
+        return Boolean.TRUE.equals(afecta) ? monto : BigDecimal.ZERO;
+    }
+
+    /** Horas extra de cada día del periodo, solo dentro del tiempo en que el trabajador estuvo contratado. */
+    private List<BigDecimal> horasExtraPorDia(PeriodoPlanilla periodo, Trabajador trabajador) {
+        return asistenciaRepository
+                .findByTrabajadorIdAndFechaBetweenOrderByFechaDesc(
+                        trabajador.getId(), periodo.getFechaInicio(), periodo.getFechaFin())
+                .stream()
+                .filter(a -> trabajador.getFechaIngreso() == null || !a.getFecha().isBefore(trabajador.getFechaIngreso()))
+                .filter(a -> trabajador.getFechaCese() == null || !a.getFecha().isAfter(trabajador.getFechaCese()))
+                .map(Asistencia::getHorasExtra)
+                .filter(Objects::nonNull)
+                .filter(h -> h.signum() > 0)
+                .toList();
+    }
+
+    /** Deja en la observación cómo se calculó, para que se entienda en la boleta. */
+    private void anotarHorasExtra(
+            PeriodoPlanilla periodo,
+            Trabajador trabajador,
+            CalculadoraHorasExtra.Resultado r,
+            CalculadoraHorasExtra.Parametros p
+    ) {
+        detallePlanillaRepository.findByPeriodoPlanillaIdAndTrabajadorId(periodo.getId(), trabajador.getId())
+                .stream()
+                .filter(d -> CalculadoraHorasExtra.HORAS_EXTRA.equals(d.getConceptoPlanilla().getCodigo()))
+                .findFirst()
+                .ifPresent(d -> {
+                    d.setObservacion(descripcionHorasExtra(r, p));
+                    detallePlanillaRepository.save(d);
+                });
+    }
+
+    static String descripcionHorasExtra(CalculadoraHorasExtra.Resultado r, CalculadoraHorasExtra.Parametros p) {
+        StringBuilder texto = new StringBuilder();
+        if (r.horasTramo1().signum() > 0) {
+            texto.append(numero(r.horasTramo1())).append(" h al ").append(numero(p.sobretasaPrimerTramo())).append("%");
+        }
+        if (r.horasTramo2().signum() > 0) {
+            if (texto.length() > 0) {
+                texto.append(" + ");
+            }
+            texto.append(numero(r.horasTramo2())).append(" h al ").append(numero(p.sobretasaSegundoTramo())).append("%");
+        }
+        return texto.toString();
+    }
+
+    private static String numero(BigDecimal valor) {
+        return valor.stripTrailingZeros().toPlainString();
+    }
+
+    private CalculadoraHorasExtra.Parametros obtenerParametrosHorasExtra(LocalDate fecha) {
+        return new CalculadoraHorasExtra.Parametros(
+                parametroLegalService.obtenerValor(ParametroLegalService.HORAS_EXTRA_SOBRETASA_PRIMER_TRAMO, fecha),
+                parametroLegalService.obtenerValor(ParametroLegalService.HORAS_EXTRA_SOBRETASA_SEGUNDO_TRAMO, fecha),
+                parametroLegalService.obtenerValor(ParametroLegalService.HORAS_EXTRA_HORAS_PRIMER_TRAMO, fecha),
+                parametroLegalService.obtenerValor(ParametroLegalService.JORNADA_DIARIA_HORAS, fecha)
+        );
     }
 
     /**
@@ -689,6 +783,20 @@ public class DetallePlanillaService {
         return mesCompleto ? 30 : (int) ChronoUnit.DAYS.between(desde, hasta) + 1;
     }
 
+    /**
+     * En la planilla mensual los conceptos automáticos se recalculan al generar,
+     * así que un monto puesto a mano se perdería. Mejor avisar.
+     */
+    private void validarConceptoManual(PeriodoPlanilla periodo, ConceptoPlanilla concepto) {
+        if ("MENSUAL".equalsIgnoreCase(periodo.getTipo())
+                && CODIGOS_AUTOMATICOS_MENSUAL.contains(concepto.getCodigo())) {
+            String detalle = CalculadoraHorasExtra.HORAS_EXTRA.equals(concepto.getCodigo())
+                    ? "Las horas extra se pagan desde el registro de asistencia."
+                    : "Este concepto se calcula automáticamente al generar la planilla.";
+            throw new BusinessException(detalle);
+        }
+    }
+
     private Map<String, ConceptoPlanilla> buscarConceptos(Set<String> codigos) {
         return codigos.stream()
                 .collect(Collectors.toMap(
@@ -705,7 +813,7 @@ public class DetallePlanillaService {
     ) {
         return detalles.stream()
                 .filter(detalle -> "INGRESO".equals(detalle.getTipo()))
-                .filter(detalle -> !CalculadoraPlanilla.CONCEPTOS_AUTOMATICOS
+                .filter(detalle -> !CODIGOS_AUTOMATICOS_MENSUAL
                         .contains(detalle.getConceptoPlanilla().getCodigo()))
                 .filter(detalle -> Boolean.TRUE.equals(afecta.apply(detalle.getConceptoPlanilla())))
                 .map(DetallePlanilla::getMonto)
