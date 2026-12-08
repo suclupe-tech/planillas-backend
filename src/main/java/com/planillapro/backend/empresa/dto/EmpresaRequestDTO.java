@@ -50,8 +50,8 @@ public class EmpresaRequestDTO {
     // Imagen como data URL. ~270 000 caracteres en base64 ≈ 200 KB de imagen.
     @Size(max = 270000, message = "El logo no debe superar 200 KB")
     @Pattern(
-            regexp = "data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+",
-            message = "El logo debe ser una imagen PNG, JPG o WEBP"
+            regexp = "data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+",
+            message = "El logo debe ser una imagen PNG o JPG"
     )
     private String logo;
 }
