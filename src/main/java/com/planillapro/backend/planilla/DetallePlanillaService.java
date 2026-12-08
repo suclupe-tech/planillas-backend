@@ -398,41 +398,22 @@ public class DetallePlanillaService {
             return generarGratificacion(periodo);
         }
 
-        ConceptoPlanilla sueldoBasico = conceptoPlanillaRepository.findByCodigo("SUELDO_BASICO")
-                .orElseThrow(() -> new ResourceNotFoundException("Concepto SUELDO_BASICO no encontrado"));
-
         List<Trabajador> trabajadoresActivos = trabajadorRepository
                 .findByEmpresaIdAndEstado(periodo.getEmpresa().getId(), "ACTIVO");
 
-        int detallesCreados = 0;
-
-        for (Trabajador trabajador : trabajadoresActivos) {
-            boolean yaExiste = detallePlanillaRepository
-                    .existsByPeriodoPlanillaIdAndTrabajadorIdAndConceptoPlanillaId(
-                            periodo.getId(),
-                            trabajador.getId(),
-                            sueldoBasico.getId()
-                    );
-
-            if (!yaExiste) {
-                DetallePlanilla detalle = new DetallePlanilla();
-                detalle.setPeriodoPlanilla(periodo);
-                detalle.setTrabajador(trabajador);
-                detalle.setConceptoPlanilla(sueldoBasico);
-                detalle.setTipo(sueldoBasico.getTipo());
-                detalle.setMonto(trabajador.getSueldoBase());
-                detalle.setObservacion("Generado automáticamente desde sueldo base del trabajador");
-
-                detallePlanillaRepository.save(detalle);
-
-                detallesCreados++;
-            }
-        }
-
         boolean esMensual = "MENSUAL".equalsIgnoreCase(periodo.getTipo());
+        String resultado;
 
         if (esMensual) {
-            calcularConceptosAutomaticos(periodo, trabajadoresActivos);
+            int conSueldoProrrateado = calcularConceptosAutomaticos(periodo, trabajadoresActivos);
+            resultado = ". Se calcularon sueldo, asignación familiar, horas extra, AFP/ONP y EsSalud"
+                    + (conSueldoProrrateado > 0
+                            ? ". Sueldos prorrateados por días laborados: " + conSueldoProrrateado
+                            : "")
+                    + ".";
+        } else {
+            resultado = ". Detalles de sueldo creados: " + crearSueldosFaltantes(periodo, trabajadoresActivos)
+                    + ". Periodo no MENSUAL: no se calcularon AFP/ONP ni EsSalud.";
         }
 
         auditoriaPlanillaService.registrar(
@@ -443,11 +424,7 @@ public class DetallePlanillaService {
                 "GENERAR_PLANILLA",
                 "Se generó la planilla automática. Trabajadores activos procesados: "
                         + trabajadoresActivos.size()
-                        + ". Detalles de sueldo creados: "
-                        + detallesCreados
-                        + (esMensual
-                                ? ". Se calcularon asignación familiar, horas extra, AFP/ONP y EsSalud."
-                                : ". Periodo no MENSUAL: no se calcularon AFP/ONP ni EsSalud.")
+                        + resultado
         );
 
         return calcularResumenPeriodo(periodoPlanillaId);
@@ -537,8 +514,13 @@ public class DetallePlanillaService {
             throw new BusinessException("El trabajador no pertenece a la empresa del periodo");
         }
 
+        // Orden fijo del catálogo de conceptos (sueldo, asignación, horas extra...),
+        // no el orden en que se guardaron.
         List<DetallePlanilla> detalles = detallePlanillaRepository
-                .findByPeriodoPlanillaIdAndTrabajadorId(periodoPlanillaId, trabajadorId);
+                .findByPeriodoPlanillaIdAndTrabajadorId(periodoPlanillaId, trabajadorId)
+                .stream()
+                .sorted(java.util.Comparator.comparing(d -> d.getConceptoPlanilla().getId()))
+                .toList();
 
         List<BoletaPagoDetalleDTO> ingresos = detalles.stream()
                 .filter(detalle -> "INGRESO".equals(detalle.getTipo()))
@@ -631,26 +613,47 @@ public class DetallePlanillaService {
      * Los ingresos registrados a mano (horas extra, bonificaciones...) se respetan
      * y entran en la base de cálculo según los indicadores de su concepto.
      */
-    private void calcularConceptosAutomaticos(
+    /** @return cuántos trabajadores tuvieron el sueldo prorrateado (mes incompleto). */
+    private int calcularConceptosAutomaticos(
             PeriodoPlanilla periodo,
             List<Trabajador> trabajadores
     ) {
+        int prorrateados = 0;
         // Se usan los valores legales vigentes al cierre del periodo.
         LocalDate fecha = periodo.getFechaFin();
         String regimenLaboral = periodo.getEmpresa().getRegimenLaboral();
 
         Map<String, ConceptoPlanilla> conceptos = buscarConceptos(CODIGOS_AUTOMATICOS_MENSUAL);
         ConceptoPlanilla conceptoHorasExtra = conceptos.get(CalculadoraHorasExtra.HORAS_EXTRA);
+        ConceptoPlanilla conceptoSueldo = conceptos.get(SUELDO_BASICO);
         CalculadoraHorasExtra.Parametros parametrosHorasExtra = obtenerParametrosHorasExtra(fecha);
 
         for (Trabajador trabajador : trabajadores) {
             List<DetallePlanilla> detalles = detallePlanillaRepository
                     .findByPeriodoPlanillaIdAndTrabajadorId(periodo.getId(), trabajador.getId());
 
+            // 0. Sueldo según días laborados. Sin días en el periodo (ingresó después o cesó antes):
+            //    no va en esta planilla y se borra lo que se hubiera calculado antes.
+            int dias = calcularDiasLaborados(periodo, trabajador);
+
+            if (dias == 0) {
+                guardarLineas(periodo, trabajador, detalles, List.of(), conceptos, CODIGOS_AUTOMATICOS_MENSUAL);
+                continue;
+            }
+
+            BigDecimal sueldo = sueldoProrrateado(trabajador.getSueldoBase(), dias);
+            String observacionSueldo = null;
+
+            if (dias < DIAS_MES) {
+                observacionSueldo = dias + " de " + DIAS_MES + " días";
+                prorrateados++;
+            }
+
             ParametrosCalculo parametros = obtenerParametros(trabajador, fecha);
             boolean tieneHijos = Boolean.TRUE.equals(trabajador.getTieneAsignacionFamiliar());
 
             // 1. Horas extra desde asistencia. Se calculan primero porque pagan AFP/ONP y EsSalud.
+            //    El valor hora sale del sueldo mensual completo, no del prorrateado.
             BigDecimal remuneracionMensual = trabajador.getSueldoBase()
                     .add(calculadoraPlanilla.asignacionFamiliar(regimenLaboral, tieneHijos, parametros));
             CalculadoraHorasExtra.Resultado horasExtra = calculadoraHorasExtra.calcular(
@@ -665,24 +668,70 @@ public class DetallePlanillaService {
                     trabajador.getTipoComisionAfp(),
                     tieneHijos,
                     sumarIngresosManuales(detalles, ConceptoPlanilla::getAfectaAfpOnp)
+                            .add(afecto(conceptoSueldo.getAfectaAfpOnp(), sueldo))
                             .add(afecto(conceptoHorasExtra.getAfectaAfpOnp(), montoHorasExtra)),
                     sumarIngresosManuales(detalles, ConceptoPlanilla::getAfectaEssalud)
+                            .add(afecto(conceptoSueldo.getAfectaEssalud(), sueldo))
                             .add(afecto(conceptoHorasExtra.getAfectaEssalud(), montoHorasExtra))
             );
 
             List<LineaCalculo> lineas = new java.util.ArrayList<>();
+            lineas.add(new LineaCalculo(SUELDO_BASICO, sueldo, observacionSueldo));
             if (montoHorasExtra.signum() > 0) {
-                lineas.add(new LineaCalculo(CalculadoraHorasExtra.HORAS_EXTRA, montoHorasExtra));
+                lineas.add(new LineaCalculo(CalculadoraHorasExtra.HORAS_EXTRA, montoHorasExtra,
+                        descripcionHorasExtra(horasExtra, parametrosHorasExtra)));
             }
             lineas.addAll(calculadoraPlanilla.calcular(datos, parametros));
 
             guardarLineas(periodo, trabajador, detalles, lineas, conceptos, CODIGOS_AUTOMATICOS_MENSUAL);
+        }
 
-            if (montoHorasExtra.signum() > 0) {
-                anotarHorasExtra(periodo, trabajador, horasExtra, parametrosHorasExtra);
+        return prorrateados;
+    }
+
+    /** Periodos que no son mensuales ni gratificación: solo se crea el sueldo básico si falta. */
+    private int crearSueldosFaltantes(PeriodoPlanilla periodo, List<Trabajador> trabajadores) {
+        ConceptoPlanilla sueldoBasico = conceptoPlanillaRepository.findByCodigo(SUELDO_BASICO)
+                .orElseThrow(() -> new ResourceNotFoundException("Concepto SUELDO_BASICO no encontrado"));
+
+        int creados = 0;
+
+        for (Trabajador trabajador : trabajadores) {
+            boolean yaExiste = detallePlanillaRepository
+                    .existsByPeriodoPlanillaIdAndTrabajadorIdAndConceptoPlanillaId(
+                            periodo.getId(), trabajador.getId(), sueldoBasico.getId());
+
+            if (!yaExiste) {
+                DetallePlanilla detalle = new DetallePlanilla();
+                detalle.setPeriodoPlanilla(periodo);
+                detalle.setTrabajador(trabajador);
+                detalle.setConceptoPlanilla(sueldoBasico);
+                detalle.setTipo(sueldoBasico.getTipo());
+                detalle.setMonto(trabajador.getSueldoBase());
+                detalle.setObservacion("Generado automáticamente desde sueldo base del trabajador");
+                detallePlanillaRepository.save(detalle);
+                creados++;
             }
         }
+
+        return creados;
     }
+
+    /**
+     * Sueldo del mes según días laborados: sueldo / 30 × días.
+     * Mes completo = 30 días, así febrero y los meses de 31 días pagan lo mismo.
+     */
+    static BigDecimal sueldoProrrateado(BigDecimal sueldoMensual, int diasLaborados) {
+        if (diasLaborados >= DIAS_MES) {
+            return sueldoMensual;
+        }
+        return sueldoMensual
+                .multiply(BigDecimal.valueOf(diasLaborados))
+                .divide(BigDecimal.valueOf(DIAS_MES), 2, java.math.RoundingMode.HALF_UP);
+    }
+
+    private static final int DIAS_MES = 30;
+    private static final String SUELDO_BASICO = "SUELDO_BASICO";
 
     /** Conceptos que el sistema recalcula en cada planilla mensual (los manuales no se tocan). */
     private static final Set<String> CODIGOS_AUTOMATICOS_MENSUAL;
@@ -690,6 +739,7 @@ public class DetallePlanillaService {
     static {
         Set<String> codigos = new HashSet<>(CalculadoraPlanilla.CONCEPTOS_AUTOMATICOS);
         codigos.add(CalculadoraHorasExtra.HORAS_EXTRA);
+        codigos.add(SUELDO_BASICO);
         CODIGOS_AUTOMATICOS_MENSUAL = Set.copyOf(codigos);
     }
 
@@ -709,23 +759,6 @@ public class DetallePlanillaService {
                 .filter(Objects::nonNull)
                 .filter(h -> h.signum() > 0)
                 .toList();
-    }
-
-    /** Deja en la observación cómo se calculó, para que se entienda en la boleta. */
-    private void anotarHorasExtra(
-            PeriodoPlanilla periodo,
-            Trabajador trabajador,
-            CalculadoraHorasExtra.Resultado r,
-            CalculadoraHorasExtra.Parametros p
-    ) {
-        detallePlanillaRepository.findByPeriodoPlanillaIdAndTrabajadorId(periodo.getId(), trabajador.getId())
-                .stream()
-                .filter(d -> CalculadoraHorasExtra.HORAS_EXTRA.equals(d.getConceptoPlanilla().getCodigo()))
-                .findFirst()
-                .ifPresent(d -> {
-                    d.setObservacion(descripcionHorasExtra(r, p));
-                    detallePlanillaRepository.save(d);
-                });
     }
 
     static String descripcionHorasExtra(CalculadoraHorasExtra.Resultado r, CalculadoraHorasExtra.Parametros p) {
@@ -790,9 +823,11 @@ public class DetallePlanillaService {
     private void validarConceptoManual(PeriodoPlanilla periodo, ConceptoPlanilla concepto) {
         if ("MENSUAL".equalsIgnoreCase(periodo.getTipo())
                 && CODIGOS_AUTOMATICOS_MENSUAL.contains(concepto.getCodigo())) {
-            String detalle = CalculadoraHorasExtra.HORAS_EXTRA.equals(concepto.getCodigo())
-                    ? "Las horas extra se pagan desde el registro de asistencia."
-                    : "Este concepto se calcula automáticamente al generar la planilla.";
+            String detalle = switch (concepto.getCodigo()) {
+                case CalculadoraHorasExtra.HORAS_EXTRA -> "Las horas extra se pagan desde el registro de asistencia.";
+                case SUELDO_BASICO -> "El sueldo básico se toma de la ficha del trabajador y los días laborados.";
+                default -> "Este concepto se calcula automáticamente al generar la planilla.";
+            };
             throw new BusinessException(detalle);
         }
     }
@@ -877,7 +912,7 @@ public class DetallePlanillaService {
             detalle.setConceptoPlanilla(concepto);
             detalle.setTipo(concepto.getTipo());
             detalle.setMonto(linea.monto());
-            detalle.setObservacion("Calculado automáticamente");
+            detalle.setObservacion(linea.observacion() != null ? linea.observacion() : "Calculado automáticamente");
 
             detallePlanillaRepository.save(detalle);
         }
