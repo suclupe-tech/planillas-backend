@@ -33,11 +33,13 @@ import com.planillapro.backend.planilla.calculo.CalculadoraLiquidacion;
 import com.planillapro.backend.liquidacion.LiquidacionCese;
 import com.planillapro.backend.liquidacion.LiquidacionCeseRepository;
 import com.planillapro.backend.vacacion.Vacacion;
+import com.planillapro.backend.vacacion.SaldoVacaciones;
 import com.planillapro.backend.vacacion.VacacionRepository;
 import com.planillapro.backend.planilla.calculo.CalculadoraGratificacion;
 import com.planillapro.backend.planilla.calculo.CalculadoraHorasExtra;
 import com.planillapro.backend.planilla.calculo.CalculadoraPlanilla;
 import com.planillapro.backend.planilla.calculo.DatosTrabajadorCalculo;
+import com.planillapro.backend.planilla.calculo.IndemnizacionVacacional;
 import com.planillapro.backend.planilla.calculo.LineaCalculo;
 import com.planillapro.backend.planilla.calculo.ParametrosCalculo;
 import com.planillapro.backend.security.AuthenticatedUserService;
@@ -596,6 +598,25 @@ public class DetallePlanillaService {
                 parametroLegalService.obtenerValor(ParametroLegalService.BONIFICACION_EXTRAORDINARIA_PORCENTAJE, cese)
         );
 
+        // Indemnización vacacional: años vencidos hasta el cese que no se pagaron en una planilla mensual.
+        List<SaldoVacaciones.Vencimiento> sinPagar = SaldoVacaciones.vencimientos(regimenLaboral,
+                        trabajador.getFechaIngreso(), cese,
+                        vacacionRepository.findByTrabajadorIdOrderByFechaInicioAsc(trabajador.getId()))
+                .stream()
+                .filter(v -> periodosEmpresa.stream()
+                        .filter(p -> "MENSUAL".equalsIgnoreCase(p.getTipo()))
+                        .filter(p -> dentroDe(v.fechaVencimiento(), p))
+                        .noneMatch(p -> montoConcepto(p, trabajador, IndemnizacionVacacional.CODIGO).signum() > 0))
+                .toList();
+        ParametrosCalculo parametrosCese = obtenerParametros(trabajador, cese);
+        LineaCalculo indemnizacion = IndemnizacionVacacional.linea(sinPagar, trabajador.getSueldoBase().add(
+                calculadoraPlanilla.asignacionFamiliar(regimenLaboral,
+                        Boolean.TRUE.equals(trabajador.getTieneAsignacionFamiliar()), parametrosCese)));
+        if (indemnizacion != null) {
+            lineas = new java.util.ArrayList<>(lineas);
+            lineas.add(indemnizacion);
+        }
+
         List<DetallePlanilla> detalles = detallePlanillaRepository
                 .findByPeriodoPlanillaIdAndTrabajadorId(periodo.getId(), trabajador.getId());
         guardarLineas(periodo, trabajador, detalles, lineas,
@@ -923,6 +944,15 @@ public class DetallePlanillaService {
                 lineas.add(new LineaCalculo(CalculadoraHorasExtra.HORAS_EXTRA, montoHorasExtra,
                         descripcionHorasExtra(horasExtra, parametrosHorasExtra)));
             }
+            // 3. Indemnización vacacional de los años que vencieron en este mes (no paga aportes).
+            //    Si el trabajador ya cesó, la paga la liquidación.
+            if (trabajador.getFechaCese() == null) {
+                LineaCalculo indemnizacion = IndemnizacionVacacional.linea(
+                        vencimientosEn(periodo, trabajador, regimenLaboral), remuneracionMensual);
+                if (indemnizacion != null) {
+                    lineas.add(indemnizacion);
+                }
+            }
             lineas.addAll(calculadoraPlanilla.calcular(datos, parametros));
 
             guardarLineas(periodo, trabajador, detalles, lineas, conceptos, CODIGOS_AUTOMATICOS_MENSUAL);
@@ -1003,6 +1033,16 @@ public class DetallePlanillaService {
         return total;
     }
 
+    /** Años de servicio cuyo plazo para gozar vacaciones venció dentro del periodo. */
+    private List<SaldoVacaciones.Vencimiento> vencimientosEn(
+            PeriodoPlanilla periodo, Trabajador trabajador, String regimenLaboral) {
+        return SaldoVacaciones.vencimientos(regimenLaboral, trabajador.getFechaIngreso(), periodo.getFechaFin(),
+                        vacacionRepository.findByTrabajadorIdOrderByFechaInicioAsc(trabajador.getId()))
+                .stream()
+                .filter(v -> dentroDe(v.fechaVencimiento(), periodo))
+                .toList();
+    }
+
     private static String descripcionVacaciones(int dias, List<Vacacion> vacaciones) {
         String rangos = vacaciones.stream()
                 .map(v -> v.getFechaInicio().format(DIA_MES) + " – " + v.getFechaFin().format(DIA_MES))
@@ -1018,6 +1058,7 @@ public class DetallePlanillaService {
         codigos.add(CalculadoraHorasExtra.HORAS_EXTRA);
         codigos.add(SUELDO_BASICO);
         codigos.add(REMUNERACION_VACACIONAL);
+        codigos.add(IndemnizacionVacacional.CODIGO);
         CODIGOS_AUTOMATICOS_MENSUAL = Set.copyOf(codigos);
     }
 
@@ -1105,6 +1146,7 @@ public class DetallePlanillaService {
                 case CalculadoraHorasExtra.HORAS_EXTRA -> "Las horas extra se pagan desde el registro de asistencia.";
                 case SUELDO_BASICO -> "El sueldo básico se toma de la ficha del trabajador y los días laborados.";
                 case REMUNERACION_VACACIONAL -> "Las vacaciones se pagan desde el registro de vacaciones del trabajador.";
+                case IndemnizacionVacacional.CODIGO -> "La indemnización vacacional se calcula desde el registro de vacaciones.";
                 default -> "Este concepto se calcula automáticamente al generar la planilla.";
             };
             throw new BusinessException(detalle);
