@@ -29,6 +29,14 @@ public class EmpresaController {
         return empresaService.listar();
     }
 
+    @PutMapping("/{id}")
+    public EmpresaResponseDTO actualizar(
+            @PathVariable Long id,
+            @Valid @RequestBody EmpresaRequestDTO request
+    ) {
+        return empresaService.actualizar(id, request);
+    }
+
     @GetMapping("/{id}")
     public EmpresaResponseDTO buscarPorId(@PathVariable Long id) {
         return empresaService.buscarPorId(id);
