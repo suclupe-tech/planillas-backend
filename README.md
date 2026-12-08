@@ -234,6 +234,35 @@ Reglas:
 - Crea automáticamente el concepto SUELDO_BASICO.
 - No duplica conceptos ya existentes.
 - Registra auditoría con la acción GENERAR_PLANILLA.
+- En periodos de tipo `MENSUAL` además calcula (y recalcula si se vuelve a generar):
+  - Asignación familiar (solo régimen general).
+  - ONP, o AFP desglosada en aporte obligatorio, prima de seguro (con tope) y comisión.
+  - EsSalud como aporte del empleador (base mínima: RMV).
+- Los ingresos registrados a mano (horas extra, bonificaciones) entran en la base según los indicadores de su concepto.
+- Aún no calcula: microempresa, renta de 5ta categoría, gratificaciones, CTS ni vacaciones.
+
+---
+
+## Parámetros legales
+
+Tasas, topes, RMV y UIT con fecha de vigencia. Cuando un valor cambia se registra una fila nueva; cada planilla usa los valores vigentes al cierre de su periodo.
+
+```http
+GET  /api/parametros-legales
+POST /api/parametros-legales      (solo SUPER_ADMIN)
+```
+
+```json
+{
+  "codigo": "RMV",
+  "valor": 1300.00,
+  "vigenteDesde": "2027-03-01",
+  "fuente": "Decreto Supremo ...",
+  "verificado": true
+}
+```
+
+Los valores iniciales tienen `verificado = false`: deben confirmarse con la fuente oficial (SBS, El Peruano) antes de usar el sistema en producción.
 
 ---
 

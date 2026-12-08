@@ -57,6 +57,10 @@ public class SecurityConfig {
                         .hasAnyRole("SUPER_ADMIN", "ADMIN_EMPRESA", "RRHH", "CONTADOR")
                         .requestMatchers("/api/roles/**").authenticated()
 
+                        // Los parámetros legales son globales (no por empresa): solo SUPER_ADMIN los modifica.
+                        .requestMatchers(HttpMethod.POST, "/api/parametros-legales/**").hasRole("SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/parametros-legales/**").authenticated()
+
                         .requestMatchers(HttpMethod.GET, "/api/conceptos-planilla/**")
                         .hasAnyRole("SUPER_ADMIN", "ADMIN_EMPRESA", "RRHH", "CONTADOR")
 
