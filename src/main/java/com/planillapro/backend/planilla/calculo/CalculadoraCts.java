@@ -101,7 +101,11 @@ public class CalculadoraCts {
         }
     }
 
-    /** @return null si no corresponde CTS (menos de un mes de servicio). */
+    /**
+     * También sirve para la CTS trunca: finSemestre es la fecha de cese.
+     *
+     * @return null si no corresponde CTS (menos de un mes de servicio).
+     */
     public Resultado calcular(Datos datos, Parametros parametros) {
         validarRegimen(datos.regimenLaboral());
 
@@ -116,7 +120,12 @@ public class CalculadoraCts {
         int meses = (int) Math.min(6, tiempo.toTotalMonths());
         int dias = meses == 6 ? 0 : tiempo.getDays();
 
-        if (meses == 0) {
+        // El requisito es un mes de servicio en total, no en el semestre:
+        // quien cesa a los 10 días del semestre cobra esos 10 días.
+        boolean menosDeUnMesDeServicio =
+                Period.between(datos.fechaIngreso(), datos.finSemestre().plusDays(1)).toTotalMonths() < 1;
+
+        if (menosDeUnMesDeServicio || (meses == 0 && dias == 0)) {
             return null;
         }
 

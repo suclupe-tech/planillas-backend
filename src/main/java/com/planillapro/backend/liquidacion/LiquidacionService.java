@@ -1,0 +1,94 @@
+package com.planillapro.backend.liquidacion;
+
+import java.math.BigDecimal;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.planillapro.backend.liquidacion.dto.LiquidacionRequestDTO;
+import com.planillapro.backend.periodo.PeriodoPlanilla;
+import com.planillapro.backend.periodo.PeriodoPlanillaRepository;
+import com.planillapro.backend.planilla.DetallePlanillaService;
+import com.planillapro.backend.planilla.dto.BoletaPagoTrabajadorDTO;
+import com.planillapro.backend.security.AuthenticatedUserService;
+import com.planillapro.backend.shared.exception.BusinessException;
+import com.planillapro.backend.shared.exception.ResourceNotFoundException;
+import com.planillapro.backend.trabajador.Trabajador;
+import com.planillapro.backend.trabajador.TrabajadorRepository;
+
+/**
+ * Cese de un trabajador: lo da de baja y calcula su liquidación de beneficios sociales.
+ * La liquidación es un periodo de planilla de tipo LIQUIDACION con un solo trabajador.
+ */
+@Service
+public class LiquidacionService {
+
+    private final TrabajadorRepository trabajadorRepository;
+    private final PeriodoPlanillaRepository periodoPlanillaRepository;
+    private final LiquidacionCeseRepository liquidacionCeseRepository;
+    private final DetallePlanillaService detallePlanillaService;
+    private final AuthenticatedUserService authenticatedUserService;
+
+    public LiquidacionService(
+            TrabajadorRepository trabajadorRepository,
+            PeriodoPlanillaRepository periodoPlanillaRepository,
+            LiquidacionCeseRepository liquidacionCeseRepository,
+            DetallePlanillaService detallePlanillaService,
+            AuthenticatedUserService authenticatedUserService
+    ) {
+        this.trabajadorRepository = trabajadorRepository;
+        this.periodoPlanillaRepository = periodoPlanillaRepository;
+        this.liquidacionCeseRepository = liquidacionCeseRepository;
+        this.detallePlanillaService = detallePlanillaService;
+        this.authenticatedUserService = authenticatedUserService;
+    }
+
+    @Transactional
+    public BoletaPagoTrabajadorDTO liquidar(Long trabajadorId, LiquidacionRequestDTO request) {
+        Trabajador trabajador = trabajadorRepository.findById(trabajadorId)
+                .orElseThrow(() -> new ResourceNotFoundException("Trabajador no encontrado"));
+
+        authenticatedUserService.validarAccesoEmpresa(trabajador.getEmpresa().getId());
+
+        if (!"ACTIVO".equals(trabajador.getEstado())) {
+            throw new BusinessException("El trabajador ya no está activo");
+        }
+        if (trabajador.getFechaIngreso() == null) {
+            throw new BusinessException("Registra la fecha de ingreso del trabajador antes de liquidarlo");
+        }
+        if (request.getFechaCese().isBefore(trabajador.getFechaIngreso())) {
+            throw new BusinessException("La fecha de cese no puede ser anterior a la fecha de ingreso");
+        }
+
+        trabajador.setEstado("INACTIVO");
+        trabajador.setFechaCese(request.getFechaCese());
+        trabajador.setMotivoCese(request.getMotivoCese());
+        trabajadorRepository.save(trabajador);
+
+        PeriodoPlanilla periodo = new PeriodoPlanilla();
+        periodo.setEmpresa(trabajador.getEmpresa());
+        periodo.setTrabajador(trabajador);
+        periodo.setTipo(DetallePlanillaService.TIPO_LIQUIDACION);
+        periodo.setNombre(recortar("Liquidación " + trabajador.getApellidos() + ", " + trabajador.getNombres(), 120));
+        periodo.setFechaInicio(trabajador.getFechaIngreso());
+        periodo.setFechaFin(request.getFechaCese());
+        periodo = periodoPlanillaRepository.save(periodo);
+
+        LiquidacionCese liquidacion = new LiquidacionCese();
+        liquidacion.setPeriodoPlanilla(periodo);
+        liquidacion.setTrabajador(trabajador);
+        liquidacion.setFechaCese(request.getFechaCese());
+        liquidacion.setMotivoCese(request.getMotivoCese());
+        liquidacion.setDiasVacacionesPendientes(
+                request.getDiasVacacionesPendientes() == null ? BigDecimal.ZERO : request.getDiasVacacionesPendientes());
+        liquidacionCeseRepository.save(liquidacion);
+
+        detallePlanillaService.generarPlanillaPeriodo(periodo.getId());
+
+        return detallePlanillaService.generarBoletaTrabajador(periodo.getId(), trabajadorId);
+    }
+
+    private static String recortar(String texto, int max) {
+        return texto.length() <= max ? texto : texto.substring(0, max);
+    }
+}

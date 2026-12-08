@@ -61,6 +61,9 @@ public class Trabajador {
     @Column(name = "fecha_cese")
     private LocalDate fechaCese;
 
+    @Column(name = "motivo_cese", length = 40)
+    private String motivoCese;
+
     @Column(name = "cargo", length = 100)
     private String cargo;
 
