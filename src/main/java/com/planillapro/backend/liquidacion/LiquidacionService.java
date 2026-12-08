@@ -68,6 +68,17 @@ public class LiquidacionService {
             throw new BusinessException("La fecha de cese no puede ser anterior a la fecha de ingreso");
         }
 
+        boolean despidoArbitrario = DetallePlanillaService.DESPIDO_ARBITRARIO.equals(request.getMotivoCese());
+        boolean plazoFijo = DetallePlanillaService.PLAZO_FIJO.equals(trabajador.getTipoContrato());
+        if (despidoArbitrario && plazoFijo && "GENERAL".equals(trabajador.getEmpresa().getRegimenLaboral())) {
+            if (request.getFechaFinContrato() == null) {
+                throw new BusinessException("Indica la fecha de fin del contrato a plazo fijo para calcular la indemnización");
+            }
+            if (!request.getFechaFinContrato().isAfter(request.getFechaCese())) {
+                throw new BusinessException("El fin del contrato debe ser posterior a la fecha de cese");
+            }
+        }
+
         trabajador.setEstado("INACTIVO");
         trabajador.setFechaCese(request.getFechaCese());
         trabajador.setMotivoCese(request.getMotivoCese());
@@ -87,6 +98,7 @@ public class LiquidacionService {
         liquidacion.setTrabajador(trabajador);
         liquidacion.setFechaCese(request.getFechaCese());
         liquidacion.setMotivoCese(request.getMotivoCese());
+        liquidacion.setFechaFinContrato(despidoArbitrario && plazoFijo ? request.getFechaFinContrato() : null);
         liquidacion.setDiasVacacionesPendientes(request.getDiasVacacionesPendientes() != null
                 ? request.getDiasVacacionesPendientes()
                 : BigDecimal.valueOf(Math.max(0, vacacionService.saldo(

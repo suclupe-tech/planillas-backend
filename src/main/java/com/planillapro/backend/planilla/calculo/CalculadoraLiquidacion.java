@@ -23,7 +23,8 @@ import org.springframework.stereotype.Component;
  *
  * La remuneración de los días trabajados en el mes del cese se paga en la planilla mensual.
  * La indemnización vacacional la agrega DetallePlanillaService (necesita el registro de vacaciones).
- * Fuera de alcance: indemnización por despido, remuneraciones variables en vacaciones.
+ * La indemnización por despido arbitrario también (necesita el motivo y el contrato).
+ * Fuera de alcance: remuneraciones variables en vacaciones.
  */
 @Component
 public class CalculadoraLiquidacion {
@@ -40,6 +41,7 @@ public class CalculadoraLiquidacion {
             VACACIONES_TRUNCAS,
             VACACIONES_NO_GOZADAS,
             IndemnizacionVacacional.CODIGO,
+            IndemnizacionDespido.CODIGO,
             CalculadoraPlanilla.ONP,
             CalculadoraPlanilla.AFP_APORTE_OBLIGATORIO,
             CalculadoraPlanilla.AFP_PRIMA_SEGURO,

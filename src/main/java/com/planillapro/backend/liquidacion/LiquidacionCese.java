@@ -39,6 +39,10 @@ public class LiquidacionCese {
     @Column(name = "dias_vacaciones_pendientes", nullable = false)
     private BigDecimal diasVacacionesPendientes = BigDecimal.ZERO;
 
+    /** Solo para despido arbitrario con contrato a plazo fijo. */
+    @Column(name = "fecha_fin_contrato")
+    private LocalDate fechaFinContrato;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
