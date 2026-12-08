@@ -1,0 +1,149 @@
+package com.planillapro.backend.trabajador;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Optional;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+
+import com.planillapro.backend.empresa.Empresa;
+import com.planillapro.backend.empresa.EmpresaRepository;
+import com.planillapro.backend.security.AuthenticatedUserService;
+import com.planillapro.backend.shared.exception.BusinessException;
+import com.planillapro.backend.trabajador.dto.TrabajadorRequestDTO;
+
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class TrabajadorServiceTest {
+
+    @Mock
+    private TrabajadorRepository trabajadorRepository;
+
+    @Mock
+    private EmpresaRepository empresaRepository;
+
+    @Mock
+    private AuthenticatedUserService authenticatedUserService;
+
+    @InjectMocks
+    private TrabajadorService trabajadorService;
+
+    @BeforeEach
+    void usuarioDeLaEmpresa1() {
+        when(authenticatedUserService.obtenerRolActual()).thenReturn("ADMIN_EMPRESA");
+        when(authenticatedUserService.obtenerEmpresaIdActual()).thenReturn(1L);
+        when(empresaRepository.findById(1L)).thenReturn(Optional.of(empresa()));
+        when(trabajadorRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    @Test
+    void sinDatosPrevisionalesQuedaEnOnpSinAsignacionFamiliar() {
+        var response = trabajadorService.crear(request());
+
+        assertThat(response.getSistemaPension()).isEqualTo("ONP");
+        assertThat(response.getAfp()).isNull();
+        assertThat(response.getTieneAsignacionFamiliar()).isFalse();
+    }
+
+    @Test
+    void afpSinIndicarCualEsRechazado() {
+        TrabajadorRequestDTO request = request();
+        request.setSistemaPension("AFP");
+
+        assertThatThrownBy(() -> trabajadorService.crear(request))
+                .isInstanceOf(BusinessException.class);
+
+        verify(trabajadorRepository, never()).save(any());
+    }
+
+    @Test
+    void afpCompletoSeGuarda() {
+        TrabajadorRequestDTO request = request();
+        request.setSistemaPension("AFP");
+        request.setAfp("PRIMA");
+        request.setTipoComisionAfp("FLUJO");
+        request.setTieneAsignacionFamiliar(true);
+
+        var response = trabajadorService.crear(request);
+
+        assertThat(response.getSistemaPension()).isEqualTo("AFP");
+        assertThat(response.getAfp()).isEqualTo("PRIMA");
+        assertThat(response.getTipoComisionAfp()).isEqualTo("FLUJO");
+        assertThat(response.getTieneAsignacionFamiliar()).isTrue();
+    }
+
+    @Test
+    void pasarDeAfpAOnpBorraLosDatosDeAfp() {
+        Trabajador existente = trabajadorEnAfp();
+        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(existente));
+
+        TrabajadorRequestDTO request = request();
+        request.setSistemaPension("ONP");
+
+        var response = trabajadorService.actualizar(7L, request);
+
+        assertThat(response.getSistemaPension()).isEqualTo("ONP");
+        assertThat(response.getAfp()).isNull();
+        assertThat(response.getTipoComisionAfp()).isNull();
+        assertThat(response.getCuspp()).isNull();
+    }
+
+    @Test
+    void actualizarSinDatosPrevisionalesConservaLosGuardados() {
+        Trabajador existente = trabajadorEnAfp();
+        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(existente));
+
+        var response = trabajadorService.actualizar(7L, request());
+
+        assertThat(response.getSistemaPension()).isEqualTo("AFP");
+        assertThat(response.getAfp()).isEqualTo("HABITAT");
+        assertThat(response.getTieneAsignacionFamiliar()).isTrue();
+    }
+
+    private TrabajadorRequestDTO request() {
+        TrabajadorRequestDTO request = new TrabajadorRequestDTO();
+        request.setEmpresaId(1L);
+        request.setTipoDocumento("DNI");
+        request.setNumeroDocumento("12345678");
+        request.setNombres("Ana");
+        request.setApellidos("Pérez");
+        request.setFechaIngreso(LocalDate.of(2026, 1, 1));
+        request.setSueldoBase(new BigDecimal("2000.00"));
+        return request;
+    }
+
+    private Trabajador trabajadorEnAfp() {
+        Trabajador trabajador = new Trabajador();
+        trabajador.setId(7L);
+        trabajador.setEmpresa(empresa());
+        trabajador.setTipoDocumento("DNI");
+        trabajador.setNumeroDocumento("12345678");
+        trabajador.setSistemaPension("AFP");
+        trabajador.setAfp("HABITAT");
+        trabajador.setTipoComisionAfp("MIXTA");
+        trabajador.setCuspp("123456789012");
+        trabajador.setTieneAsignacionFamiliar(true);
+        return trabajador;
+    }
+
+    private Empresa empresa() {
+        Empresa empresa = new Empresa();
+        empresa.setId(1L);
+        empresa.setRazonSocial("Detalles Textiles SAC");
+        return empresa;
+    }
+}

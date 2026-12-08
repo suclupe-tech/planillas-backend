@@ -35,6 +35,9 @@ public class EmpresaService {
         empresa.setDireccion(request.getDireccion());
         empresa.setTelefono(request.getTelefono());
         empresa.setEmail(request.getEmail());
+        empresa.setRegimenLaboral(
+                request.getRegimenLaboral() != null ? request.getRegimenLaboral() : "GENERAL"
+        );
         empresa.setEstado("ACTIVA");
 
         Empresa empresaGuardada = empresaRepository.save(empresa);
@@ -73,6 +76,7 @@ public class EmpresaService {
         response.setDireccion(empresa.getDireccion());
         response.setTelefono(empresa.getTelefono());
         response.setEmail(empresa.getEmail());
+        response.setRegimenLaboral(empresa.getRegimenLaboral());
         response.setEstado(empresa.getEstado());
         response.setCreatedAt(empresa.getCreatedAt());
         response.setUpdatedAt(empresa.getUpdatedAt());
