@@ -3,12 +3,18 @@ package com.planillapro.backend.planilla;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
 import com.planillapro.backend.shared.exception.BusinessException;
 import com.planillapro.backend.concepto.ConceptoPlanilla;
 import com.planillapro.backend.concepto.ConceptoPlanillaRepository;
+import com.planillapro.backend.parametro.ParametroLegalService;
 import com.planillapro.backend.periodo.PeriodoPlanilla;
 import com.planillapro.backend.periodo.PeriodoPlanillaRepository;
 import com.planillapro.backend.planilla.dto.BoletaPagoDetalleDTO;
@@ -17,6 +23,10 @@ import com.planillapro.backend.planilla.dto.DetallePlanillaRequestDTO;
 import com.planillapro.backend.planilla.dto.DetallePlanillaResponseDTO;
 import com.planillapro.backend.planilla.dto.ResumenPlanillaPeriodoDTO;
 import com.planillapro.backend.planilla.dto.ResumenPlanillaTrabajadorDTO;
+import com.planillapro.backend.planilla.calculo.CalculadoraPlanilla;
+import com.planillapro.backend.planilla.calculo.DatosTrabajadorCalculo;
+import com.planillapro.backend.planilla.calculo.LineaCalculo;
+import com.planillapro.backend.planilla.calculo.ParametrosCalculo;
 import com.planillapro.backend.security.AuthenticatedUserService;
 import com.planillapro.backend.shared.exception.AccessDeniedAppException;
 import com.planillapro.backend.shared.exception.ResourceNotFoundException;
@@ -33,6 +43,8 @@ public class DetallePlanillaService {
     private final ConceptoPlanillaRepository conceptoPlanillaRepository;
     private final AuthenticatedUserService authenticatedUserService;
     private final AuditoriaPlanillaService auditoriaPlanillaService;
+    private final CalculadoraPlanilla calculadoraPlanilla;
+    private final ParametroLegalService parametroLegalService;
 
     public DetallePlanillaService(
             DetallePlanillaRepository detallePlanillaRepository,
@@ -40,7 +52,9 @@ public class DetallePlanillaService {
             TrabajadorRepository trabajadorRepository,
             ConceptoPlanillaRepository conceptoPlanillaRepository,
             AuthenticatedUserService authenticatedUserService,
-            AuditoriaPlanillaService auditoriaPlanillaService
+            AuditoriaPlanillaService auditoriaPlanillaService,
+            CalculadoraPlanilla calculadoraPlanilla,
+            ParametroLegalService parametroLegalService
     ) {
         this.detallePlanillaRepository = detallePlanillaRepository;
         this.periodoPlanillaRepository = periodoPlanillaRepository;
@@ -48,6 +62,8 @@ public class DetallePlanillaService {
         this.conceptoPlanillaRepository = conceptoPlanillaRepository;
         this.authenticatedUserService = authenticatedUserService;
         this.auditoriaPlanillaService = auditoriaPlanillaService;
+        this.calculadoraPlanilla = calculadoraPlanilla;
+        this.parametroLegalService = parametroLegalService;
     }
 
     @Transactional
@@ -387,6 +403,12 @@ public class DetallePlanillaService {
             }
         }
 
+        boolean esMensual = "MENSUAL".equalsIgnoreCase(periodo.getTipo());
+
+        if (esMensual) {
+            calcularConceptosAutomaticos(periodo, trabajadoresActivos);
+        }
+
         auditoriaPlanillaService.registrar(
                 periodo.getEmpresa(),
                 periodo,
@@ -395,8 +417,11 @@ public class DetallePlanillaService {
                 "GENERAR_PLANILLA",
                 "Se generó la planilla automática. Trabajadores activos procesados: "
                         + trabajadoresActivos.size()
-                        + ". Detalles creados: "
+                        + ". Detalles de sueldo creados: "
                         + detallesCreados
+                        + (esMensual
+                                ? ". Se calcularon asignación familiar, AFP/ONP y EsSalud."
+                                : ". Periodo no MENSUAL: no se calcularon AFP/ONP ni EsSalud.")
         );
 
         return calcularResumenPeriodo(periodoPlanillaId);
@@ -475,6 +500,126 @@ public class DetallePlanillaService {
         response.setNetoPagar(netoPagar);
 
         return response;
+    }
+
+    /**
+     * Calcula (o recalcula) asignación familiar, AFP/ONP y EsSalud de cada trabajador.
+     * Los ingresos registrados a mano (horas extra, bonificaciones...) se respetan
+     * y entran en la base de cálculo según los indicadores de su concepto.
+     */
+    private void calcularConceptosAutomaticos(
+            PeriodoPlanilla periodo,
+            List<Trabajador> trabajadores
+    ) {
+        // Se usan los valores legales vigentes al cierre del periodo.
+        LocalDate fecha = periodo.getFechaFin();
+        String regimenLaboral = periodo.getEmpresa().getRegimenLaboral();
+
+        Map<String, ConceptoPlanilla> conceptos = CalculadoraPlanilla.CONCEPTOS_AUTOMATICOS.stream()
+                .collect(Collectors.toMap(
+                        Function.identity(),
+                        codigo -> conceptoPlanillaRepository.findByCodigo(codigo)
+                                .orElseThrow(() -> new ResourceNotFoundException(
+                                        "Concepto " + codigo + " no encontrado"))
+                ));
+
+        for (Trabajador trabajador : trabajadores) {
+            List<DetallePlanilla> detalles = detallePlanillaRepository
+                    .findByPeriodoPlanillaIdAndTrabajadorId(periodo.getId(), trabajador.getId());
+
+            DatosTrabajadorCalculo datos = new DatosTrabajadorCalculo(
+                    regimenLaboral,
+                    trabajador.getSistemaPension(),
+                    trabajador.getAfp(),
+                    trabajador.getTipoComisionAfp(),
+                    Boolean.TRUE.equals(trabajador.getTieneAsignacionFamiliar()),
+                    sumarIngresosManuales(detalles, ConceptoPlanilla::getAfectaAfpOnp),
+                    sumarIngresosManuales(detalles, ConceptoPlanilla::getAfectaEssalud)
+            );
+
+            List<LineaCalculo> lineas = calculadoraPlanilla.calcular(
+                    datos,
+                    obtenerParametros(trabajador, fecha)
+            );
+
+            guardarLineas(periodo, trabajador, detalles, lineas, conceptos);
+        }
+    }
+
+    private BigDecimal sumarIngresosManuales(
+            List<DetallePlanilla> detalles,
+            Function<ConceptoPlanilla, Boolean> afecta
+    ) {
+        return detalles.stream()
+                .filter(detalle -> "INGRESO".equals(detalle.getTipo()))
+                .filter(detalle -> !CalculadoraPlanilla.CONCEPTOS_AUTOMATICOS
+                        .contains(detalle.getConceptoPlanilla().getCodigo()))
+                .filter(detalle -> Boolean.TRUE.equals(afecta.apply(detalle.getConceptoPlanilla())))
+                .map(DetallePlanilla::getMonto)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private ParametrosCalculo obtenerParametros(Trabajador trabajador, LocalDate fecha) {
+        BigDecimal comisionAfp = BigDecimal.ZERO;
+
+        if ("AFP".equals(trabajador.getSistemaPension())) {
+            String codigoComision = "MIXTA".equals(trabajador.getTipoComisionAfp())
+                    ? ParametroLegalService.AFP_COMISION_MIXTA_FLUJO
+                    : ParametroLegalService.AFP_COMISION_FLUJO_PREFIJO + trabajador.getAfp();
+
+            comisionAfp = parametroLegalService.obtenerValor(codigoComision, fecha);
+        }
+
+        return new ParametrosCalculo(
+                parametroLegalService.obtenerValor(ParametroLegalService.RMV, fecha),
+                parametroLegalService.obtenerValor(ParametroLegalService.ASIGNACION_FAMILIAR_PORCENTAJE, fecha),
+                parametroLegalService.obtenerValor(ParametroLegalService.ONP_TASA, fecha),
+                parametroLegalService.obtenerValor(ParametroLegalService.ESSALUD_TASA, fecha),
+                parametroLegalService.obtenerValor(ParametroLegalService.AFP_APORTE_OBLIGATORIO, fecha),
+                parametroLegalService.obtenerValor(ParametroLegalService.AFP_PRIMA_SEGURO, fecha),
+                parametroLegalService.obtenerValor(ParametroLegalService.AFP_REMUNERACION_MAXIMA_ASEGURABLE, fecha),
+                comisionAfp
+        );
+    }
+
+    /** Crea o actualiza las líneas calculadas y borra las automáticas que ya no aplican (p. ej. pasó de ONP a AFP). */
+    private void guardarLineas(
+            PeriodoPlanilla periodo,
+            Trabajador trabajador,
+            List<DetallePlanilla> detallesActuales,
+            List<LineaCalculo> lineas,
+            Map<String, ConceptoPlanilla> conceptos
+    ) {
+        Set<String> codigosCalculados = lineas.stream()
+                .map(LineaCalculo::conceptoCodigo)
+                .collect(Collectors.toSet());
+
+        for (DetallePlanilla detalle : detallesActuales) {
+            String codigo = detalle.getConceptoPlanilla().getCodigo();
+
+            if (CalculadoraPlanilla.CONCEPTOS_AUTOMATICOS.contains(codigo)
+                    && !codigosCalculados.contains(codigo)) {
+                detallePlanillaRepository.delete(detalle);
+            }
+        }
+
+        for (LineaCalculo linea : lineas) {
+            ConceptoPlanilla concepto = conceptos.get(linea.conceptoCodigo());
+
+            Optional<DetallePlanilla> existente = detallesActuales.stream()
+                    .filter(detalle -> detalle.getConceptoPlanilla().getId().equals(concepto.getId()))
+                    .findFirst();
+
+            DetallePlanilla detalle = existente.orElseGet(DetallePlanilla::new);
+            detalle.setPeriodoPlanilla(periodo);
+            detalle.setTrabajador(trabajador);
+            detalle.setConceptoPlanilla(concepto);
+            detalle.setTipo(concepto.getTipo());
+            detalle.setMonto(linea.monto());
+            detalle.setObservacion("Calculado automáticamente");
+
+            detallePlanillaRepository.save(detalle);
+        }
     }
 
     private void validarAccesoEmpresa(Long empresaId) {
