@@ -23,6 +23,7 @@ public class ParametroLegalService {
     public static final String AFP_REMUNERACION_MAXIMA_ASEGURABLE = "AFP_REMUNERACION_MAXIMA_ASEGURABLE";
     public static final String AFP_COMISION_FLUJO_PREFIJO = "AFP_COMISION_FLUJO_";
     public static final String AFP_COMISION_MIXTA_FLUJO = "AFP_COMISION_MIXTA_FLUJO";
+    public static final String BONIFICACION_EXTRAORDINARIA_PORCENTAJE = "BONIFICACION_EXTRAORDINARIA_PORCENTAJE";
 
     private final ParametroLegalRepository parametroLegalRepository;
 

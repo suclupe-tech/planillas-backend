@@ -10,6 +10,8 @@ import com.planillapro.backend.periodo.dto.PeriodoPlanillaRequestDTO;
 import com.planillapro.backend.periodo.dto.PeriodoPlanillaResponseDTO;
 import org.springframework.stereotype.Service;
 import com.planillapro.backend.planilla.AuditoriaPlanillaService;
+import com.planillapro.backend.planilla.DetallePlanillaService;
+import com.planillapro.backend.planilla.calculo.CalculadoraGratificacion;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -21,17 +23,20 @@ public class PeriodoPlanillaService {
     private final EmpresaRepository empresaRepository;
     private final AuthenticatedUserService authenticatedUserService;
     private final AuditoriaPlanillaService auditoriaPlanillaService;
+    private final CalculadoraGratificacion calculadoraGratificacion;
 
     public PeriodoPlanillaService(
             PeriodoPlanillaRepository periodoPlanillaRepository,
             EmpresaRepository empresaRepository,
             AuthenticatedUserService authenticatedUserService,
-            AuditoriaPlanillaService auditoriaPlanillaService
+            AuditoriaPlanillaService auditoriaPlanillaService,
+            CalculadoraGratificacion calculadoraGratificacion
     ) {
         this.periodoPlanillaRepository = periodoPlanillaRepository;
         this.empresaRepository = empresaRepository;
         this.authenticatedUserService = authenticatedUserService;
         this.auditoriaPlanillaService = auditoriaPlanillaService;
+        this.calculadoraGratificacion = calculadoraGratificacion;
     }
 
     public PeriodoPlanillaResponseDTO crear(PeriodoPlanillaRequestDTO request) {
@@ -52,6 +57,12 @@ public class PeriodoPlanillaService {
 
         Empresa empresa = empresaRepository.findById(request.getEmpresaId())
                 .orElseThrow(() -> new ResourceNotFoundException("Empresa no encontrada"));
+
+        if (DetallePlanillaService.TIPO_GRATIFICACION.equalsIgnoreCase(request.getTipo())) {
+            // Se avisa al crear, y no recién al calcular, si la gratificación no corresponde.
+            calculadoraGratificacion.validarRegimen(empresa.getRegimenLaboral());
+            calculadoraGratificacion.validarSemestre(request.getFechaInicio(), request.getFechaFin());
+        }
 
         PeriodoPlanilla periodo = new PeriodoPlanilla();
         periodo.setEmpresa(empresa);

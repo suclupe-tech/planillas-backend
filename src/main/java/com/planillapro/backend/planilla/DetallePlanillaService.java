@@ -23,6 +23,7 @@ import com.planillapro.backend.planilla.dto.DetallePlanillaRequestDTO;
 import com.planillapro.backend.planilla.dto.DetallePlanillaResponseDTO;
 import com.planillapro.backend.planilla.dto.ResumenPlanillaPeriodoDTO;
 import com.planillapro.backend.planilla.dto.ResumenPlanillaTrabajadorDTO;
+import com.planillapro.backend.planilla.calculo.CalculadoraGratificacion;
 import com.planillapro.backend.planilla.calculo.CalculadoraPlanilla;
 import com.planillapro.backend.planilla.calculo.DatosTrabajadorCalculo;
 import com.planillapro.backend.planilla.calculo.LineaCalculo;
@@ -37,6 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DetallePlanillaService {
 
+    public static final String TIPO_GRATIFICACION = "GRATIFICACION";
+
     private final DetallePlanillaRepository detallePlanillaRepository;
     private final PeriodoPlanillaRepository periodoPlanillaRepository;
     private final TrabajadorRepository trabajadorRepository;
@@ -44,6 +47,7 @@ public class DetallePlanillaService {
     private final AuthenticatedUserService authenticatedUserService;
     private final AuditoriaPlanillaService auditoriaPlanillaService;
     private final CalculadoraPlanilla calculadoraPlanilla;
+    private final CalculadoraGratificacion calculadoraGratificacion;
     private final ParametroLegalService parametroLegalService;
 
     public DetallePlanillaService(
@@ -54,6 +58,7 @@ public class DetallePlanillaService {
             AuthenticatedUserService authenticatedUserService,
             AuditoriaPlanillaService auditoriaPlanillaService,
             CalculadoraPlanilla calculadoraPlanilla,
+            CalculadoraGratificacion calculadoraGratificacion,
             ParametroLegalService parametroLegalService
     ) {
         this.detallePlanillaRepository = detallePlanillaRepository;
@@ -63,6 +68,7 @@ public class DetallePlanillaService {
         this.authenticatedUserService = authenticatedUserService;
         this.auditoriaPlanillaService = auditoriaPlanillaService;
         this.calculadoraPlanilla = calculadoraPlanilla;
+        this.calculadoraGratificacion = calculadoraGratificacion;
         this.parametroLegalService = parametroLegalService;
     }
 
@@ -372,6 +378,10 @@ public class DetallePlanillaService {
             throw new BusinessException("No se puede generar una planilla en un periodo cerrado");
         }
 
+        if (TIPO_GRATIFICACION.equalsIgnoreCase(periodo.getTipo())) {
+            return generarGratificacion(periodo);
+        }
+
         ConceptoPlanilla sueldoBasico = conceptoPlanillaRepository.findByCodigo("SUELDO_BASICO")
                 .orElseThrow(() -> new ResourceNotFoundException("Concepto SUELDO_BASICO no encontrado"));
 
@@ -425,6 +435,73 @@ public class DetallePlanillaService {
         );
 
         return calcularResumenPeriodo(periodoPlanillaId);
+    }
+
+    /**
+     * Planilla de gratificación: no lleva sueldo básico ni descuentos,
+     * solo gratificación y bonificación extraordinaria de cada trabajador activo.
+     */
+    private ResumenPlanillaPeriodoDTO generarGratificacion(PeriodoPlanilla periodo) {
+        String regimenLaboral = periodo.getEmpresa().getRegimenLaboral();
+
+        calculadoraGratificacion.validarRegimen(regimenLaboral);
+        calculadoraGratificacion.validarSemestre(periodo.getFechaInicio(), periodo.getFechaFin());
+
+        LocalDate fecha = periodo.getFechaFin();
+
+        CalculadoraGratificacion.ParametrosGratificacion parametros =
+                new CalculadoraGratificacion.ParametrosGratificacion(
+                        parametroLegalService.obtenerValor(ParametroLegalService.RMV, fecha),
+                        parametroLegalService.obtenerValor(ParametroLegalService.ASIGNACION_FAMILIAR_PORCENTAJE, fecha),
+                        parametroLegalService.obtenerValor(
+                                ParametroLegalService.BONIFICACION_EXTRAORDINARIA_PORCENTAJE, fecha)
+                );
+
+        Map<String, ConceptoPlanilla> conceptos = buscarConceptos(CalculadoraGratificacion.CONCEPTOS_AUTOMATICOS);
+
+        List<Trabajador> trabajadoresActivos = trabajadorRepository
+                .findByEmpresaIdAndEstado(periodo.getEmpresa().getId(), "ACTIVO");
+
+        int conGratificacion = 0;
+
+        for (Trabajador trabajador : trabajadoresActivos) {
+            List<DetallePlanilla> detalles = detallePlanillaRepository
+                    .findByPeriodoPlanillaIdAndTrabajadorId(periodo.getId(), trabajador.getId());
+
+            List<LineaCalculo> lineas = calculadoraGratificacion.calcular(
+                    new CalculadoraGratificacion.DatosGratificacion(
+                            regimenLaboral,
+                            trabajador.getSueldoBase(),
+                            Boolean.TRUE.equals(trabajador.getTieneAsignacionFamiliar()),
+                            trabajador.getFechaIngreso(),
+                            periodo.getFechaInicio(),
+                            periodo.getFechaFin()
+                    ),
+                    parametros
+            );
+
+            if (!lineas.isEmpty()) {
+                conGratificacion++;
+            }
+
+            guardarLineas(periodo, trabajador, detalles, lineas, conceptos,
+                    CalculadoraGratificacion.CONCEPTOS_AUTOMATICOS);
+        }
+
+        auditoriaPlanillaService.registrar(
+                periodo.getEmpresa(),
+                periodo,
+                null,
+                null,
+                "GENERAR_PLANILLA",
+                "Se calculó la gratificación (" + regimenLaboral + "). Trabajadores activos: "
+                        + trabajadoresActivos.size()
+                        + ". Con gratificación: "
+                        + conGratificacion
+                        + "."
+        );
+
+        return calcularResumenPeriodo(periodo.getId());
     }
 
     public BoletaPagoTrabajadorDTO generarBoletaTrabajador(
@@ -515,13 +592,7 @@ public class DetallePlanillaService {
         LocalDate fecha = periodo.getFechaFin();
         String regimenLaboral = periodo.getEmpresa().getRegimenLaboral();
 
-        Map<String, ConceptoPlanilla> conceptos = CalculadoraPlanilla.CONCEPTOS_AUTOMATICOS.stream()
-                .collect(Collectors.toMap(
-                        Function.identity(),
-                        codigo -> conceptoPlanillaRepository.findByCodigo(codigo)
-                                .orElseThrow(() -> new ResourceNotFoundException(
-                                        "Concepto " + codigo + " no encontrado"))
-                ));
+        Map<String, ConceptoPlanilla> conceptos = buscarConceptos(CalculadoraPlanilla.CONCEPTOS_AUTOMATICOS);
 
         for (Trabajador trabajador : trabajadores) {
             List<DetallePlanilla> detalles = detallePlanillaRepository
@@ -542,8 +613,19 @@ public class DetallePlanillaService {
                     obtenerParametros(trabajador, fecha)
             );
 
-            guardarLineas(periodo, trabajador, detalles, lineas, conceptos);
+            guardarLineas(periodo, trabajador, detalles, lineas, conceptos,
+                    CalculadoraPlanilla.CONCEPTOS_AUTOMATICOS);
         }
+    }
+
+    private Map<String, ConceptoPlanilla> buscarConceptos(Set<String> codigos) {
+        return codigos.stream()
+                .collect(Collectors.toMap(
+                        Function.identity(),
+                        codigo -> conceptoPlanillaRepository.findByCodigo(codigo)
+                                .orElseThrow(() -> new ResourceNotFoundException(
+                                        "Concepto " + codigo + " no encontrado"))
+                ));
     }
 
     private BigDecimal sumarIngresosManuales(
@@ -588,7 +670,8 @@ public class DetallePlanillaService {
             Trabajador trabajador,
             List<DetallePlanilla> detallesActuales,
             List<LineaCalculo> lineas,
-            Map<String, ConceptoPlanilla> conceptos
+            Map<String, ConceptoPlanilla> conceptos,
+            Set<String> codigosAutomaticos
     ) {
         Set<String> codigosCalculados = lineas.stream()
                 .map(LineaCalculo::conceptoCodigo)
@@ -597,8 +680,7 @@ public class DetallePlanillaService {
         for (DetallePlanilla detalle : detallesActuales) {
             String codigo = detalle.getConceptoPlanilla().getCodigo();
 
-            if (CalculadoraPlanilla.CONCEPTOS_AUTOMATICOS.contains(codigo)
-                    && !codigosCalculados.contains(codigo)) {
+            if (codigosAutomaticos.contains(codigo) && !codigosCalculados.contains(codigo)) {
                 detallePlanillaRepository.delete(detalle);
             }
         }
