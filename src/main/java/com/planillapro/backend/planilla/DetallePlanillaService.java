@@ -2,7 +2,9 @@ package com.planillapro.backend.planilla;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Objects;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -23,6 +25,8 @@ import com.planillapro.backend.planilla.dto.DetallePlanillaRequestDTO;
 import com.planillapro.backend.planilla.dto.DetallePlanillaResponseDTO;
 import com.planillapro.backend.planilla.dto.ResumenPlanillaPeriodoDTO;
 import com.planillapro.backend.planilla.dto.ResumenPlanillaTrabajadorDTO;
+import com.planillapro.backend.asistencia.Asistencia;
+import com.planillapro.backend.asistencia.AsistenciaRepository;
 import com.planillapro.backend.planilla.calculo.CalculadoraGratificacion;
 import com.planillapro.backend.planilla.calculo.CalculadoraPlanilla;
 import com.planillapro.backend.planilla.calculo.DatosTrabajadorCalculo;
@@ -49,6 +53,7 @@ public class DetallePlanillaService {
     private final CalculadoraPlanilla calculadoraPlanilla;
     private final CalculadoraGratificacion calculadoraGratificacion;
     private final ParametroLegalService parametroLegalService;
+    private final AsistenciaRepository asistenciaRepository;
 
     public DetallePlanillaService(
             DetallePlanillaRepository detallePlanillaRepository,
@@ -59,7 +64,8 @@ public class DetallePlanillaService {
             AuditoriaPlanillaService auditoriaPlanillaService,
             CalculadoraPlanilla calculadoraPlanilla,
             CalculadoraGratificacion calculadoraGratificacion,
-            ParametroLegalService parametroLegalService
+            ParametroLegalService parametroLegalService,
+            AsistenciaRepository asistenciaRepository
     ) {
         this.detallePlanillaRepository = detallePlanillaRepository;
         this.periodoPlanillaRepository = periodoPlanillaRepository;
@@ -70,6 +76,7 @@ public class DetallePlanillaService {
         this.calculadoraPlanilla = calculadoraPlanilla;
         this.calculadoraGratificacion = calculadoraGratificacion;
         this.parametroLegalService = parametroLegalService;
+        this.asistenciaRepository = asistenciaRepository;
     }
 
     @Transactional
@@ -549,6 +556,15 @@ public class DetallePlanillaService {
 
         BigDecimal netoPagar = totalIngresos.subtract(totalDescuentos);
 
+        List<BoletaPagoDetalleDTO> aportes = detalles.stream()
+                .filter(detalle -> "APORTE_EMPLEADOR".equals(detalle.getTipo()))
+                .map(this::convertirABoletaDetalle)
+                .toList();
+
+        BigDecimal totalAportes = aportes.stream()
+                .map(BoletaPagoDetalleDTO::getMonto)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
         BoletaPagoTrabajadorDTO response = new BoletaPagoTrabajadorDTO();
 
         response.setEmpresaId(periodo.getEmpresa().getId());
@@ -575,6 +591,33 @@ public class DetallePlanillaService {
         response.setTotalIngresos(totalIngresos);
         response.setTotalDescuentos(totalDescuentos);
         response.setNetoPagar(netoPagar);
+
+        response.setAportesEmpleador(aportes);
+        response.setTotalAportesEmpleador(totalAportes);
+
+        response.setEmpresaRegimenLaboral(periodo.getEmpresa().getRegimenLaboral());
+        response.setRepresentanteLegal(periodo.getEmpresa().getRepresentanteLegal());
+        response.setRepresentanteTipoDocumento(periodo.getEmpresa().getRepresentanteTipoDocumento());
+        response.setRepresentanteNumeroDocumento(periodo.getEmpresa().getRepresentanteNumeroDocumento());
+
+        response.setTrabajadorTipoDocumento(trabajador.getTipoDocumento());
+        response.setTrabajadorFechaIngreso(trabajador.getFechaIngreso());
+        response.setSueldoBase(trabajador.getSueldoBase());
+        response.setSistemaPension(trabajador.getSistemaPension());
+        response.setAfp(trabajador.getAfp());
+        response.setTipoComisionAfp(trabajador.getTipoComisionAfp());
+        response.setCuspp(trabajador.getCuspp());
+
+        response.setPeriodoFechaInicio(periodo.getFechaInicio());
+        response.setPeriodoFechaFin(periodo.getFechaFin());
+        response.setDiasLaborados(calcularDiasLaborados(periodo, trabajador));
+        response.setHorasExtra(asistenciaRepository
+                .findByTrabajadorIdAndFechaBetweenOrderByFechaDesc(
+                        trabajadorId, periodo.getFechaInicio(), periodo.getFechaFin())
+                .stream()
+                .map(Asistencia::getHorasExtra)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
 
         return response;
     }
@@ -616,6 +659,34 @@ public class DetallePlanillaService {
             guardarLineas(periodo, trabajador, detalles, lineas, conceptos,
                     CalculadoraPlanilla.CONCEPTOS_AUTOMATICOS);
         }
+    }
+
+    /**
+     * Días del periodo mensual en que el trabajador estuvo contratado.
+     * Mes completo = 30 días (criterio usual de planillas en Perú).
+     * Si ingresó o cesó dentro del mes, se cuentan los días calendario.
+     */
+    static Integer calcularDiasLaborados(PeriodoPlanilla periodo, Trabajador trabajador) {
+        if (!"MENSUAL".equalsIgnoreCase(periodo.getTipo())) {
+            return null;
+        }
+
+        LocalDate desde = periodo.getFechaInicio();
+        LocalDate hasta = periodo.getFechaFin();
+
+        if (trabajador.getFechaIngreso() != null && trabajador.getFechaIngreso().isAfter(desde)) {
+            desde = trabajador.getFechaIngreso();
+        }
+        if (trabajador.getFechaCese() != null && trabajador.getFechaCese().isBefore(hasta)) {
+            hasta = trabajador.getFechaCese();
+        }
+        if (desde.isAfter(hasta)) {
+            return 0;
+        }
+
+        boolean mesCompleto = desde.equals(periodo.getFechaInicio()) && hasta.equals(periodo.getFechaFin());
+
+        return mesCompleto ? 30 : (int) ChronoUnit.DAYS.between(desde, hasta) + 1;
     }
 
     private Map<String, ConceptoPlanilla> buscarConceptos(Set<String> codigos) {

@@ -120,11 +120,13 @@ import java.util.List;
         @GetMapping("/periodo/{periodoPlanillaId}/trabajador/{trabajadorId}/boleta/pdf")
         public ResponseEntity<byte[]> descargarBoletaPdf(
                 @PathVariable Long periodoPlanillaId,
-                @PathVariable Long trabajadorId
+                @PathVariable Long trabajadorId,
+                @RequestParam(defaultValue = BoletaPagoPdfService.FORMATO_DIGITAL) String formato
         ) {
                 byte[] pdf = boletaPagoPdfService.generarPdfBoleta(
                         periodoPlanillaId,
-                        trabajadorId
+                        trabajadorId,
+                        formato
                 );
 
                 String nombreArchivo = "boleta-pago-" + periodoPlanillaId + "-" + trabajadorId + ".pdf";

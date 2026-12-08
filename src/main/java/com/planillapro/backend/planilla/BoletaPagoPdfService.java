@@ -1,31 +1,81 @@
 package com.planillapro.backend.planilla;
 
+import com.lowagie.text.Chunk;
 import com.lowagie.text.Document;
 import com.lowagie.text.Element;
 import com.lowagie.text.Font;
+import com.lowagie.text.Image;
 import com.lowagie.text.PageSize;
 import com.lowagie.text.Paragraph;
 import com.lowagie.text.Phrase;
+import com.lowagie.text.Rectangle;
 import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
-import com.planillapro.backend.planilla.dto.BoletaPagoDetalleDTO;
-import com.planillapro.backend.planilla.dto.BoletaPagoTrabajadorDTO;
-import org.springframework.stereotype.Service;
+import com.planillapro.backend.empresa.Empresa;
 import com.planillapro.backend.periodo.PeriodoPlanilla;
 import com.planillapro.backend.periodo.PeriodoPlanillaRepository;
+import com.planillapro.backend.planilla.dto.BoletaPagoDetalleDTO;
+import com.planillapro.backend.planilla.dto.BoletaPagoTrabajadorDTO;
+import com.planillapro.backend.shared.exception.BusinessException;
 import com.planillapro.backend.shared.exception.ResourceNotFoundException;
+import com.planillapro.backend.shared.util.MontoEnLetras;
 import com.planillapro.backend.trabajador.Trabajador;
 import com.planillapro.backend.trabajador.TrabajadorRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
 
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.Base64;
+import java.util.List;
+import java.util.Locale;
 
+/**
+ * Boleta de pago en PDF.
+ *
+ * Contenido (D.S. 001-98-TR): datos del empleador y del trabajador, periodo,
+ * días laborados, detalle de ingresos, descuentos y aportes del empleador,
+ * neto a pagar y firmas.
+ *
+ * Formatos:
+ * - DIGITAL: una copia, para enviar por correo o WhatsApp.
+ * - DUPLICADO: dos páginas (original para el trabajador y copia para el empleador),
+ *   para imprimir y que el trabajador firme la copia que se queda la empresa.
+ */
 @Service
 public class BoletaPagoPdfService {
+
+    public static final String FORMATO_DIGITAL = "DIGITAL";
+    public static final String FORMATO_DUPLICADO = "DUPLICADO";
+
+    private static final Logger log = LoggerFactory.getLogger(BoletaPagoPdfService.class);
+
+    private static final Color AZUL = new Color(30, 58, 138);
+    private static final Color AZUL_CLARO = new Color(239, 246, 255);
+    private static final Color GRIS_BORDE = new Color(209, 213, 219);
+    private static final Color GRIS_FONDO = new Color(249, 250, 251);
+    private static final Color GRIS_TEXTO = new Color(107, 114, 128);
+
+    private static final Font F_EMPRESA = new Font(Font.HELVETICA, 12, Font.BOLD, Color.BLACK);
+    private static final Font F_TITULO = new Font(Font.HELVETICA, 13, Font.BOLD, Color.WHITE);
+    private static final Font F_SUBTITULO = new Font(Font.HELVETICA, 8, Font.NORMAL, Color.WHITE);
+    private static final Font F_SECCION = new Font(Font.HELVETICA, 8, Font.BOLD, Color.WHITE);
+    private static final Font F_LABEL = new Font(Font.HELVETICA, 6.5f, Font.NORMAL, GRIS_TEXTO);
+    private static final Font F_VALOR = new Font(Font.HELVETICA, 8.5f, Font.BOLD, Color.BLACK);
+    private static final Font F_TEXTO = new Font(Font.HELVETICA, 8.5f, Font.NORMAL, Color.BLACK);
+    private static final Font F_TEXTO_GRIS = new Font(Font.HELVETICA, 7.5f, Font.NORMAL, GRIS_TEXTO);
+    private static final Font F_TOTAL = new Font(Font.HELVETICA, 8.5f, Font.BOLD, Color.BLACK);
+    private static final Font F_NETO = new Font(Font.HELVETICA, 13, Font.BOLD, AZUL);
+    private static final Font F_COPIA = new Font(Font.HELVETICA, 7, Font.BOLD, AZUL);
+
+    private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final DetallePlanillaService detallePlanillaService;
     private final AuditoriaPlanillaService auditoriaPlanillaService;
@@ -45,246 +95,437 @@ public class BoletaPagoPdfService {
     }
 
     public byte[] generarPdfBoleta(Long periodoPlanillaId, Long trabajadorId) {
+        return generarPdfBoleta(periodoPlanillaId, trabajadorId, FORMATO_DIGITAL);
+    }
+
+    public byte[] generarPdfBoleta(Long periodoPlanillaId, Long trabajadorId, String formato) {
+        String formatoFinal = formato == null ? FORMATO_DIGITAL : formato.toUpperCase(Locale.ROOT);
+
+        if (!FORMATO_DIGITAL.equals(formatoFinal) && !FORMATO_DUPLICADO.equals(formatoFinal)) {
+            throw new BusinessException("El formato de la boleta debe ser DIGITAL o DUPLICADO");
+        }
+
+        // Valida acceso a la empresa y arma los montos.
         BoletaPagoTrabajadorDTO boleta = detallePlanillaService.generarBoletaTrabajador(
                 periodoPlanillaId,
                 trabajadorId
         );
 
+        PeriodoPlanilla periodo = periodoPlanillaRepository.findById(periodoPlanillaId)
+                .orElseThrow(() -> new ResourceNotFoundException("Periodo de planilla no encontrado"));
+
+        Trabajador trabajador = trabajadorRepository.findById(trabajadorId)
+                .orElseThrow(() -> new ResourceNotFoundException("Trabajador no encontrado"));
+
+        Image logo = cargarLogo(periodo.getEmpresa());
+
+        byte[] pdf;
+
         try {
             ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-
-            Document document = new Document(PageSize.A4, 36, 36, 36, 36);
+            Document document = new Document(PageSize.A4, 32, 32, 30, 30);
             PdfWriter.getInstance(document, outputStream);
-
             document.open();
 
-            agregarTitulo(document);
-            agregarDatosEmpresa(document, boleta);
-            agregarDatosTrabajador(document, boleta);
-            agregarTablaIngresos(document, boleta);
-            agregarTablaDescuentos(document, boleta);
-            agregarTotales(document, boleta);
-            agregarFirma(document);
+            if (FORMATO_DUPLICADO.equals(formatoFinal)) {
+                agregarBoleta(document, boleta, logo, "ORIGINAL: TRABAJADOR", true);
+                document.newPage();
+                agregarBoleta(document, boleta, logo, "COPIA: EMPLEADOR", true);
+            } else {
+                agregarBoleta(document, boleta, logo, null, false);
+            }
 
             document.close();
-
-            PeriodoPlanilla periodo = periodoPlanillaRepository.findById(periodoPlanillaId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Periodo de planilla no encontrado"));
-
-            Trabajador trabajador = trabajadorRepository.findById(trabajadorId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Trabajador no encontrado"));
-
-            auditoriaPlanillaService.registrar(
-                    periodo.getEmpresa(),
-                    periodo,
-                    trabajador,
-                    null,
-                    "DESCARGAR_BOLETA_PDF",
-                    "Se descargó la boleta PDF del trabajador "
-                            + trabajador.getNombres() + " " + trabajador.getApellidos()
-                            + " del periodo " + periodo.getNombre()
-            );
-
-            return outputStream.toByteArray();
+            pdf = outputStream.toByteArray();
         } catch (Exception e) {
-            throw new RuntimeException("Error al generar PDF de boleta de pago", e);
+            throw new IllegalStateException("Error al generar PDF de boleta de pago", e);
         }
+
+        auditoriaPlanillaService.registrar(
+                periodo.getEmpresa(),
+                periodo,
+                trabajador,
+                null,
+                "DESCARGAR_BOLETA_PDF",
+                "Se descargó la boleta PDF (" + formatoFinal + ") del trabajador "
+                        + trabajador.getNombres() + " " + trabajador.getApellidos()
+                        + " del periodo " + periodo.getNombre()
+        );
+
+        return pdf;
     }
 
-    private void agregarTitulo(Document document) throws Exception {
-        Font tituloFont = new Font(Font.HELVETICA, 16, Font.BOLD);
+    // ---------------------------------------------------------------------
+    // Una boleta completa
+    // ---------------------------------------------------------------------
 
-        Paragraph titulo = new Paragraph("BOLETA DE PAGO", tituloFont);
+    private void agregarBoleta(
+            Document document,
+            BoletaPagoTrabajadorDTO b,
+            Image logo,
+            String etiquetaCopia,
+            boolean firmaManuscrita
+    ) throws Exception {
+        document.add(encabezado(b, logo, etiquetaCopia));
+        document.add(espacio(8));
+        document.add(datosTrabajador(b));
+        document.add(espacio(8));
+        document.add(conceptos(b));
+        document.add(espacio(8));
+        document.add(neto(b));
+        document.add(espacio(28));
+        document.add(firmas(b, firmaManuscrita));
+        document.add(espacio(10));
+        document.add(pie(b, firmaManuscrita));
+    }
+
+    private PdfPTable encabezado(BoletaPagoTrabajadorDTO b, Image logo, String etiquetaCopia) throws Exception {
+        PdfPTable tabla = new PdfPTable(logo != null ? 3 : 2);
+        tabla.setWidthPercentage(100);
+        tabla.setWidths(logo != null ? new float[]{12, 53, 35} : new float[]{65, 35});
+
+        if (logo != null) {
+            PdfPCell celdaLogo = new PdfPCell(logo, true);
+            celdaLogo.setBorder(Rectangle.NO_BORDER);
+            celdaLogo.setFixedHeight(52);
+            celdaLogo.setPaddingRight(8);
+            celdaLogo.setVerticalAlignment(Element.ALIGN_MIDDLE);
+            tabla.addCell(celdaLogo);
+        }
+
+        Paragraph empresa = new Paragraph();
+        empresa.setLeading(12);
+        empresa.add(new Chunk(texto(b.getEmpresaRazonSocial()) + "\n", F_EMPRESA));
+        empresa.add(new Chunk("RUC " + texto(b.getEmpresaRuc()) + "\n", F_TEXTO));
+        if (b.getEmpresaDireccion() != null) {
+            empresa.add(new Chunk(b.getEmpresaDireccion() + "\n", F_TEXTO_GRIS));
+        }
+        empresa.add(new Chunk("Régimen laboral: " + nombreRegimen(b.getEmpresaRegimenLaboral()), F_TEXTO_GRIS));
+
+        PdfPCell celdaEmpresa = new PdfPCell(empresa);
+        celdaEmpresa.setBorder(Rectangle.NO_BORDER);
+        celdaEmpresa.setVerticalAlignment(Element.ALIGN_MIDDLE);
+        tabla.addCell(celdaEmpresa);
+
+        Paragraph titulo = new Paragraph();
+        titulo.setLeading(13);
         titulo.setAlignment(Element.ALIGN_CENTER);
-        titulo.setSpacingAfter(15);
+        titulo.add(new Chunk("BOLETA DE PAGO\n", F_TITULO));
+        titulo.add(new Chunk(texto(b.getPeriodoNombre()) + "\n", F_SUBTITULO));
+        titulo.add(new Chunk("Del " + fecha(b.getPeriodoFechaInicio()) + " al " + fecha(b.getPeriodoFechaFin()), F_SUBTITULO));
 
-        document.add(titulo);
-    }
+        PdfPCell celdaTitulo = new PdfPCell(titulo);
+        celdaTitulo.setBackgroundColor(AZUL);
+        celdaTitulo.setBorder(Rectangle.NO_BORDER);
+        celdaTitulo.setHorizontalAlignment(Element.ALIGN_CENTER);
+        celdaTitulo.setVerticalAlignment(Element.ALIGN_MIDDLE);
+        celdaTitulo.setPadding(8);
+        tabla.addCell(celdaTitulo);
 
-    private void agregarDatosEmpresa(Document document, BoletaPagoTrabajadorDTO boleta) throws Exception {
-        Font labelFont = new Font(Font.HELVETICA, 10, Font.BOLD);
-        Font textFont = new Font(Font.HELVETICA, 10, Font.NORMAL);
-
-        PdfPTable table = new PdfPTable(2);
-        table.setWidthPercentage(100);
-        table.setWidths(new float[]{30, 70});
-        table.setSpacingAfter(12);
-
-        agregarFilaDato(table, "Empresa:", boleta.getEmpresaRazonSocial(), labelFont, textFont);
-        agregarFilaDato(table, "RUC:", boleta.getEmpresaRuc(), labelFont, textFont);
-        agregarFilaDato(table, "Dirección:", boleta.getEmpresaDireccion(), labelFont, textFont);
-        agregarFilaDato(table, "Periodo:", boleta.getPeriodoNombre(), labelFont, textFont);
-        agregarFilaDato(table, "Tipo:", boleta.getPeriodoTipo(), labelFont, textFont);
-        agregarFilaDato(table, "Fecha emisión:", formatearFecha(boleta.getFechaEmision()), labelFont, textFont);
-
-        document.add(table);
-    }
-
-    private void agregarDatosTrabajador(Document document, BoletaPagoTrabajadorDTO boleta) throws Exception {
-        Font labelFont = new Font(Font.HELVETICA, 10, Font.BOLD);
-        Font textFont = new Font(Font.HELVETICA, 10, Font.NORMAL);
-
-        PdfPTable table = new PdfPTable(2);
-        table.setWidthPercentage(100);
-        table.setWidths(new float[]{30, 70});
-        table.setSpacingAfter(12);
-
-        String trabajador = boleta.getTrabajadorNombres() + " " + boleta.getTrabajadorApellidos();
-
-        agregarFilaDato(table, "Trabajador:", trabajador, labelFont, textFont);
-        agregarFilaDato(table, "Documento:", boleta.getTrabajadorDocumento(), labelFont, textFont);
-        agregarFilaDato(table, "Cargo:", boleta.getCargo(), labelFont, textFont);
-        agregarFilaDato(table, "Área:", boleta.getArea(), labelFont, textFont);
-
-        document.add(table);
-    }
-
-    private void agregarTablaIngresos(Document document, BoletaPagoTrabajadorDTO boleta) throws Exception {
-        agregarSubtitulo(document, "INGRESOS");
-        agregarTablaDetalle(document, boleta.getIngresos());
-    }
-
-    private void agregarTablaDescuentos(Document document, BoletaPagoTrabajadorDTO boleta) throws Exception {
-        agregarSubtitulo(document, "DESCUENTOS");
-        agregarTablaDetalle(document, boleta.getDescuentos());
-    }
-
-    private void agregarTablaDetalle(Document document, java.util.List<BoletaPagoDetalleDTO> detalles) throws Exception {
-        Font headerFont = new Font(Font.HELVETICA, 9, Font.BOLD);
-        Font textFont = new Font(Font.HELVETICA, 9, Font.NORMAL);
-
-        PdfPTable table = new PdfPTable(4);
-        table.setWidthPercentage(100);
-        table.setWidths(new float[]{20, 40, 20, 20});
-        table.setSpacingAfter(10);
-
-        agregarCeldaHeader(table, "Código", headerFont);
-        agregarCeldaHeader(table, "Concepto", headerFont);
-        agregarCeldaHeader(table, "Tipo", headerFont);
-        agregarCeldaHeader(table, "Monto", headerFont);
-
-        for (BoletaPagoDetalleDTO detalle : detalles) {
-            agregarCeldaTexto(table, detalle.getConceptoCodigo(), textFont);
-            agregarCeldaTexto(table, detalle.getConceptoNombre(), textFont);
-            agregarCeldaTexto(table, detalle.getTipo(), textFont);
-            agregarCeldaTextoDerecha(table, formatearMonto(detalle.getMonto()), textFont);
+        if (etiquetaCopia != null) {
+            PdfPCell copia = new PdfPCell(new Phrase(etiquetaCopia, F_COPIA));
+            copia.setColspan(logo != null ? 3 : 2);
+            copia.setBorder(Rectangle.NO_BORDER);
+            copia.setHorizontalAlignment(Element.ALIGN_RIGHT);
+            copia.setPaddingTop(4);
+            tabla.addCell(copia);
         }
 
-        document.add(table);
+        return tabla;
     }
 
-    private void agregarTotales(Document document, BoletaPagoTrabajadorDTO boleta) throws Exception {
-        Font labelFont = new Font(Font.HELVETICA, 10, Font.BOLD);
-        Font textFont = new Font(Font.HELVETICA, 10, Font.NORMAL);
+    private PdfPTable datosTrabajador(BoletaPagoTrabajadorDTO b) throws Exception {
+        PdfPTable tabla = new PdfPTable(4);
+        tabla.setWidthPercentage(100);
+        tabla.setWidths(new float[]{34, 22, 22, 22});
 
-        PdfPTable table = new PdfPTable(2);
-        table.setWidthPercentage(45);
-        table.setHorizontalAlignment(Element.ALIGN_RIGHT);
-        table.setWidths(new float[]{60, 40});
-        table.setSpacingBefore(10);
+        PdfPCell titulo = seccion("DATOS DEL TRABAJADOR");
+        titulo.setColspan(4);
+        tabla.addCell(titulo);
 
-        agregarFilaTotal(table, "Total ingresos:", formatearMonto(boleta.getTotalIngresos()), labelFont, textFont);
-        agregarFilaTotal(table, "Total descuentos:", formatearMonto(boleta.getTotalDescuentos()), labelFont, textFont);
-        agregarFilaTotal(table, "Neto a pagar:", formatearMonto(boleta.getNetoPagar()), labelFont, labelFont);
+        String nombre = texto(b.getTrabajadorApellidos()) + ", " + texto(b.getTrabajadorNombres());
+        String documento = texto(b.getTrabajadorTipoDocumento()) + " " + texto(b.getTrabajadorDocumento());
 
-        document.add(table);
+        tabla.addCell(dato("Apellidos y nombres", nombre));
+        tabla.addCell(dato("Documento", documento));
+        tabla.addCell(dato("Fecha de ingreso", fecha(b.getTrabajadorFechaIngreso())));
+        tabla.addCell(dato("Sueldo básico", "S/ " + monto(b.getSueldoBase())));
+
+        tabla.addCell(dato("Cargo", texto(b.getCargo())));
+        tabla.addCell(dato("Área", texto(b.getArea())));
+        tabla.addCell(dato("Sistema de pensión", sistemaPension(b)));
+        tabla.addCell(dato("CUSPP", "AFP".equals(b.getSistemaPension()) ? texto(b.getCuspp()) : "-"));
+
+        tabla.addCell(dato("Tipo de planilla", nombreTipo(b.getPeriodoTipo())));
+        tabla.addCell(dato("Días laborados", b.getDiasLaborados() != null ? String.valueOf(b.getDiasLaborados()) : "-"));
+        tabla.addCell(dato("Horas extra", horas(b.getHorasExtra())));
+        tabla.addCell(dato("Fecha de emisión", fecha(b.getFechaEmision())));
+
+        return tabla;
     }
 
-    private void agregarFirma(Document document) throws Exception {
-        Font textFont = new Font(Font.HELVETICA, 10, Font.NORMAL);
+    /** Ingresos | Descuentos | Aportes del empleador, lado a lado. */
+    private PdfPTable conceptos(BoletaPagoTrabajadorDTO b) throws Exception {
+        PdfPTable tabla = new PdfPTable(3);
+        tabla.setWidthPercentage(100);
+        tabla.setWidths(new float[]{36, 36, 28});
 
-        Paragraph espacio = new Paragraph("\n\n\n");
-        document.add(espacio);
+        tabla.addCell(columnaConceptos("INGRESOS", b.getIngresos(), "Total ingresos", b.getTotalIngresos()));
+        tabla.addCell(columnaConceptos("DESCUENTOS", b.getDescuentos(), "Total descuentos", b.getTotalDescuentos()));
+        tabla.addCell(columnaConceptos("APORTES DEL EMPLEADOR", b.getAportesEmpleador(), "Total aportes", b.getTotalAportesEmpleador()));
 
-        PdfPTable table = new PdfPTable(2);
-        table.setWidthPercentage(100);
-        table.setWidths(new float[]{50, 50});
-
-        PdfPCell firmaEmpresa = new PdfPCell(new Phrase("____________________________\nFirma Empresa", textFont));
-        firmaEmpresa.setBorder(PdfPCell.NO_BORDER);
-        firmaEmpresa.setHorizontalAlignment(Element.ALIGN_CENTER);
-
-        PdfPCell firmaTrabajador = new PdfPCell(new Phrase("____________________________\nFirma Trabajador", textFont));
-        firmaTrabajador.setBorder(PdfPCell.NO_BORDER);
-        firmaTrabajador.setHorizontalAlignment(Element.ALIGN_CENTER);
-
-        table.addCell(firmaEmpresa);
-        table.addCell(firmaTrabajador);
-
-        document.add(table);
+        return tabla;
     }
 
-    private void agregarSubtitulo(Document document, String texto) throws Exception {
-        Font font = new Font(Font.HELVETICA, 11, Font.BOLD);
+    private PdfPCell columnaConceptos(
+            String titulo,
+            List<BoletaPagoDetalleDTO> lineas,
+            String etiquetaTotal,
+            BigDecimal total
+    ) throws Exception {
+        PdfPTable interna = new PdfPTable(2);
+        interna.setWidthPercentage(100);
+        interna.setWidths(new float[]{68, 32});
 
-        Paragraph paragraph = new Paragraph(texto, font);
-        paragraph.setSpacingBefore(8);
-        paragraph.setSpacingAfter(5);
+        PdfPCell cabecera = seccion(titulo);
+        cabecera.setColspan(2);
+        interna.addCell(cabecera);
 
-        document.add(paragraph);
-    }
+        // Altura mínima pareja para que las tres columnas se vean alineadas.
+        int filas = Math.max(5, lineas == null ? 0 : lineas.size());
 
-    private void agregarFilaDato(
-            PdfPTable table,
-            String label,
-            String value,
-            Font labelFont,
-            Font textFont
-    ) {
-        agregarCeldaSinBorde(table, label, labelFont);
-        agregarCeldaSinBorde(table, value != null ? value : "", textFont);
-    }
-
-    private void agregarFilaTotal(
-            PdfPTable table,
-            String label,
-            String value,
-            Font labelFont,
-            Font textFont
-    ) {
-        agregarCeldaTexto(table, label, labelFont);
-        agregarCeldaTextoDerecha(table, value, textFont);
-    }
-
-    private void agregarCeldaHeader(PdfPTable table, String text, Font font) {
-        PdfPCell cell = new PdfPCell(new Phrase(text, font));
-        cell.setHorizontalAlignment(Element.ALIGN_CENTER);
-        cell.setBackgroundColor(new Color(230, 230, 230));
-        cell.setPadding(5);
-        table.addCell(cell);
-    }
-
-    private void agregarCeldaTexto(PdfPTable table, String text, Font font) {
-        PdfPCell cell = new PdfPCell(new Phrase(text != null ? text : "", font));
-        cell.setPadding(5);
-        table.addCell(cell);
-    }
-
-    private void agregarCeldaTextoDerecha(PdfPTable table, String text, Font font) {
-        PdfPCell cell = new PdfPCell(new Phrase(text != null ? text : "", font));
-        cell.setHorizontalAlignment(Element.ALIGN_RIGHT);
-        cell.setPadding(5);
-        table.addCell(cell);
-    }
-
-    private void agregarCeldaSinBorde(PdfPTable table, String text, Font font) {
-        PdfPCell cell = new PdfPCell(new Phrase(text != null ? text : "", font));
-        cell.setBorder(PdfPCell.NO_BORDER);
-        cell.setPadding(3);
-        table.addCell(cell);
-    }
-
-    private String formatearMonto(BigDecimal monto) {
-        DecimalFormat decimalFormat = new DecimalFormat("#,##0.00");
-        return decimalFormat.format(monto != null ? monto : BigDecimal.ZERO);
-    }
-
-    private String formatearFecha(java.time.LocalDate fecha) {
-        if (fecha == null) {
-            return "";
+        for (int i = 0; i < filas; i++) {
+            if (lineas != null && i < lineas.size()) {
+                BoletaPagoDetalleDTO linea = lineas.get(i);
+                interna.addCell(celdaLinea(linea.getConceptoNombre(), Element.ALIGN_LEFT, F_TEXTO));
+                interna.addCell(celdaLinea(monto(linea.getMonto()), Element.ALIGN_RIGHT, F_TEXTO));
+            } else if (i == 0) {
+                PdfPCell vacio = celdaLinea("Sin conceptos", Element.ALIGN_LEFT, F_TEXTO_GRIS);
+                vacio.setColspan(2);
+                interna.addCell(vacio);
+            } else {
+                PdfPCell vacio = celdaLinea(" ", Element.ALIGN_LEFT, F_TEXTO);
+                vacio.setColspan(2);
+                interna.addCell(vacio);
+            }
         }
 
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-        return fecha.format(formatter);
+        PdfPCell etiqueta = celdaLinea(etiquetaTotal, Element.ALIGN_LEFT, F_TOTAL);
+        PdfPCell valor = celdaLinea(monto(total), Element.ALIGN_RIGHT, F_TOTAL);
+        for (PdfPCell c : new PdfPCell[]{etiqueta, valor}) {
+            c.setBackgroundColor(GRIS_FONDO);
+            c.setBorder(Rectangle.TOP);
+            c.setBorderColor(GRIS_BORDE);
+        }
+        interna.addCell(etiqueta);
+        interna.addCell(valor);
+
+        PdfPCell contenedor = new PdfPCell(interna);
+        contenedor.setBorderColor(GRIS_BORDE);
+        contenedor.setPadding(0);
+        return contenedor;
+    }
+
+    private PdfPTable neto(BoletaPagoTrabajadorDTO b) throws Exception {
+        PdfPTable tabla = new PdfPTable(2);
+        tabla.setWidthPercentage(100);
+        tabla.setWidths(new float[]{70, 30});
+
+        Paragraph letras = new Paragraph();
+        letras.add(new Chunk("SON: ", F_TEXTO_GRIS));
+        letras.add(new Chunk(MontoEnLetras.convertir(b.getNetoPagar()), F_TEXTO));
+
+        PdfPCell izquierda = new PdfPCell(letras);
+        izquierda.setBackgroundColor(AZUL_CLARO);
+        izquierda.setBorderColor(AZUL);
+        izquierda.setBorderWidthRight(0);
+        izquierda.setPadding(10);
+        izquierda.setVerticalAlignment(Element.ALIGN_MIDDLE);
+        tabla.addCell(izquierda);
+
+        Paragraph netoTexto = new Paragraph();
+        netoTexto.setAlignment(Element.ALIGN_RIGHT);
+        netoTexto.add(new Chunk("NETO A PAGAR\n", F_LABEL));
+        netoTexto.add(new Chunk("S/ " + monto(b.getNetoPagar()), F_NETO));
+
+        PdfPCell derecha = new PdfPCell(netoTexto);
+        derecha.setBackgroundColor(AZUL_CLARO);
+        derecha.setBorderColor(AZUL);
+        derecha.setBorderWidthLeft(0);
+        derecha.setPadding(10);
+        derecha.setHorizontalAlignment(Element.ALIGN_RIGHT);
+        tabla.addCell(derecha);
+
+        return tabla;
+    }
+
+    private PdfPTable firmas(BoletaPagoTrabajadorDTO b, boolean firmaManuscrita) throws Exception {
+        PdfPTable tabla = new PdfPTable(3);
+        tabla.setWidthPercentage(90);
+        tabla.setWidths(new float[]{45, 10, 45});
+
+        String representante = b.getRepresentanteLegal() != null
+                ? b.getRepresentanteLegal()
+                + (b.getRepresentanteNumeroDocumento() != null
+                ? "\n" + texto(b.getRepresentanteTipoDocumento()) + " " + b.getRepresentanteNumeroDocumento()
+                : "")
+                : "Representante legal";
+
+        tabla.addCell(firma("EMPLEADOR", texto(b.getEmpresaRazonSocial()) + "\n" + representante));
+
+        PdfPCell separador = new PdfPCell(new Phrase(" "));
+        separador.setBorder(Rectangle.NO_BORDER);
+        tabla.addCell(separador);
+
+        String trabajador = texto(b.getTrabajadorNombres()) + " " + texto(b.getTrabajadorApellidos())
+                + "\n" + texto(b.getTrabajadorTipoDocumento()) + " " + texto(b.getTrabajadorDocumento());
+
+        tabla.addCell(firma(firmaManuscrita ? "RECIBÍ CONFORME: TRABAJADOR" : "TRABAJADOR", trabajador));
+
+        return tabla;
+    }
+
+    private Paragraph pie(BoletaPagoTrabajadorDTO b, boolean firmaManuscrita) {
+        String texto = firmaManuscrita
+                ? "Boleta impresa en duplicado: el original queda con el trabajador y la copia firmada con el empleador."
+                : "Boleta emitida por medios electrónicos. El empleador debe conservar la constancia de recepción del trabajador.";
+
+        Paragraph p = new Paragraph(texto + "  ·  Generado con PlanillaPro", F_TEXTO_GRIS);
+        p.setAlignment(Element.ALIGN_CENTER);
+        return p;
+    }
+
+    // ---------------------------------------------------------------------
+    // Piezas
+    // ---------------------------------------------------------------------
+
+    private PdfPCell seccion(String titulo) {
+        PdfPCell celda = new PdfPCell(new Phrase(titulo, F_SECCION));
+        celda.setBackgroundColor(AZUL);
+        celda.setBorder(Rectangle.NO_BORDER);
+        celda.setPaddingTop(4);
+        celda.setPaddingBottom(5);
+        celda.setPaddingLeft(6);
+        return celda;
+    }
+
+    private PdfPCell dato(String etiqueta, String valor) {
+        Paragraph p = new Paragraph();
+        p.add(new Chunk(etiqueta.toUpperCase(Locale.ROOT) + "\n", F_LABEL));
+        p.add(new Chunk(valor, F_VALOR));
+
+        PdfPCell celda = new PdfPCell(p);
+        celda.setBorderColor(GRIS_BORDE);
+        celda.setPaddingLeft(6);
+        celda.setPaddingTop(3);
+        celda.setPaddingBottom(5);
+        return celda;
+    }
+
+    private PdfPCell celdaLinea(String texto, int alineacion, Font font) {
+        PdfPCell celda = new PdfPCell(new Phrase(texto, font));
+        celda.setBorder(Rectangle.NO_BORDER);
+        celda.setHorizontalAlignment(alineacion);
+        celda.setPaddingLeft(6);
+        celda.setPaddingRight(6);
+        celda.setPaddingTop(3);
+        celda.setPaddingBottom(3);
+        return celda;
+    }
+
+    private PdfPCell firma(String titulo, String detalle) {
+        Paragraph p = new Paragraph();
+        p.setLeading(11);
+        p.setAlignment(Element.ALIGN_CENTER);
+        p.add(new Chunk(titulo + "\n", F_TOTAL));
+        p.add(new Chunk(detalle, F_TEXTO_GRIS));
+
+        PdfPCell celda = new PdfPCell(p);
+        celda.setBorder(Rectangle.TOP);
+        celda.setBorderColor(Color.BLACK);
+        celda.setHorizontalAlignment(Element.ALIGN_CENTER);
+        celda.setPaddingTop(5);
+        return celda;
+    }
+
+    private Paragraph espacio(float alto) {
+        Paragraph p = new Paragraph(" ");
+        p.setLeading(alto);
+        return p;
+    }
+
+    /** El logo se guarda como data URL. Si no se puede leer, la boleta sale sin logo. */
+    private Image cargarLogo(Empresa empresa) {
+        String logo = empresa.getLogo();
+
+        if (logo == null || !logo.startsWith("data:image/") || !logo.contains(",")) {
+            return null;
+        }
+
+        try {
+            byte[] bytes = Base64.getDecoder().decode(logo.substring(logo.indexOf(',') + 1));
+            return Image.getInstance(bytes);
+        } catch (Exception e) {
+            log.warn("No se pudo leer el logo de la empresa {}: {}", empresa.getId(), e.getMessage());
+            return null;
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Formatos de texto
+    // ---------------------------------------------------------------------
+
+    private String sistemaPension(BoletaPagoTrabajadorDTO b) {
+        if (!"AFP".equals(b.getSistemaPension())) {
+            return "ONP";
+        }
+        String afp = b.getAfp() != null ? capitalizar(b.getAfp()) : "";
+        String comision = "MIXTA".equals(b.getTipoComisionAfp()) ? "Mixta" : "Flujo";
+        return ("AFP " + afp + " · " + comision).trim();
+    }
+
+    private String nombreRegimen(String regimen) {
+        if ("PEQUENA_EMPRESA".equals(regimen)) {
+            return "Pequeña empresa (REMYPE)";
+        }
+        if ("MICRO_EMPRESA".equals(regimen)) {
+            return "Microempresa (REMYPE)";
+        }
+        return "General";
+    }
+
+    private String nombreTipo(String tipo) {
+        if ("GRATIFICACION".equals(tipo)) {
+            return "Gratificación";
+        }
+        if ("MENSUAL".equals(tipo)) {
+            return "Mensual";
+        }
+        return texto(tipo);
+    }
+
+    private String capitalizar(String texto) {
+        String t = texto.toLowerCase(Locale.ROOT);
+        return Character.toUpperCase(t.charAt(0)) + t.substring(1);
+    }
+
+    private String texto(String valor) {
+        return valor == null || valor.isBlank() ? "-" : valor;
+    }
+
+    private String fecha(LocalDate fecha) {
+        return fecha == null ? "-" : fecha.format(FECHA);
+    }
+
+    private String monto(BigDecimal valor) {
+        DecimalFormat formato = new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(Locale.US));
+        return formato.format(valor == null ? BigDecimal.ZERO : valor);
+    }
+
+    private String horas(BigDecimal valor) {
+        if (valor == null || valor.signum() == 0) {
+            return "0";
+        }
+        return valor.stripTrailingZeros().toPlainString();
     }
 }
