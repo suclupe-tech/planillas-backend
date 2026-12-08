@@ -25,8 +25,11 @@ public class LiquidacionRequestDTO {
     )
     private String motivoCese;
 
-    /** Días de vacaciones ya ganados (años completos) y no tomados. */
+    /**
+     * Días de vacaciones ya ganados (años completos) y no tomados.
+     * Si no se envía, se toma el saldo del registro de vacaciones a la fecha de cese.
+     */
     @DecimalMin(value = "0", message = "Los días de vacaciones pendientes no pueden ser negativos")
     @DecimalMax(value = "90", message = "Revisa los días de vacaciones pendientes (máximo 90)")
-    private BigDecimal diasVacacionesPendientes = BigDecimal.ZERO;
+    private BigDecimal diasVacacionesPendientes;
 }

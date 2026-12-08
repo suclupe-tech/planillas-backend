@@ -15,6 +15,8 @@ import com.planillapro.backend.shared.exception.BusinessException;
 import com.planillapro.backend.shared.exception.ResourceNotFoundException;
 import com.planillapro.backend.trabajador.Trabajador;
 import com.planillapro.backend.trabajador.TrabajadorRepository;
+import com.planillapro.backend.vacacion.VacacionRepository;
+import com.planillapro.backend.vacacion.VacacionService;
 
 /**
  * Cese de un trabajador: lo da de baja y calcula su liquidación de beneficios sociales.
@@ -28,19 +30,25 @@ public class LiquidacionService {
     private final LiquidacionCeseRepository liquidacionCeseRepository;
     private final DetallePlanillaService detallePlanillaService;
     private final AuthenticatedUserService authenticatedUserService;
+    private final VacacionService vacacionService;
+    private final VacacionRepository vacacionRepository;
 
     public LiquidacionService(
             TrabajadorRepository trabajadorRepository,
             PeriodoPlanillaRepository periodoPlanillaRepository,
             LiquidacionCeseRepository liquidacionCeseRepository,
             DetallePlanillaService detallePlanillaService,
-            AuthenticatedUserService authenticatedUserService
+            AuthenticatedUserService authenticatedUserService,
+            VacacionService vacacionService,
+            VacacionRepository vacacionRepository
     ) {
         this.trabajadorRepository = trabajadorRepository;
         this.periodoPlanillaRepository = periodoPlanillaRepository;
         this.liquidacionCeseRepository = liquidacionCeseRepository;
         this.detallePlanillaService = detallePlanillaService;
         this.authenticatedUserService = authenticatedUserService;
+        this.vacacionService = vacacionService;
+        this.vacacionRepository = vacacionRepository;
     }
 
     @Transactional
@@ -79,8 +87,12 @@ public class LiquidacionService {
         liquidacion.setTrabajador(trabajador);
         liquidacion.setFechaCese(request.getFechaCese());
         liquidacion.setMotivoCese(request.getMotivoCese());
-        liquidacion.setDiasVacacionesPendientes(
-                request.getDiasVacacionesPendientes() == null ? BigDecimal.ZERO : request.getDiasVacacionesPendientes());
+        liquidacion.setDiasVacacionesPendientes(request.getDiasVacacionesPendientes() != null
+                ? request.getDiasVacacionesPendientes()
+                : BigDecimal.valueOf(Math.max(0, vacacionService.saldo(
+                        trabajador,
+                        request.getFechaCese(),
+                        vacacionRepository.findByTrabajadorIdOrderByFechaInicioAsc(trabajadorId)).pendientes())));
         liquidacionCeseRepository.save(liquidacion);
 
         detallePlanillaService.generarPlanillaPeriodo(periodo.getId());

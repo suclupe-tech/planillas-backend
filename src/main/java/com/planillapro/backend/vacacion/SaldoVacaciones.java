@@ -1,0 +1,95 @@
+package com.planillapro.backend.vacacion;
+
+import java.time.LocalDate;
+import java.time.Period;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+
+/**
+ * Saldo de vacaciones a una fecha (DL 713).
+ *
+ * - Por cada año completo de servicio se ganan 30 días (15 en pequeña y microempresa).
+ * - Los días del año k deben gozarse antes del siguiente aniversario; si no, están vencidos
+ *   (corresponde indemnización vacacional, que aún no se calcula).
+ * - Los días gozados se cuentan desde el más antiguo.
+ *
+ * No accede a la base de datos.
+ */
+public final class SaldoVacaciones {
+
+    /**
+     * @param diasPorAnio         30 o 15 según régimen
+     * @param ganados             días ganados por años completos
+     * @param gozados             días ya gozados hasta la fecha
+     * @param pendientes          ganados - gozados (negativo = adelantados)
+     * @param vencidos            pendientes cuyo plazo para gozarlos ya pasó
+     * @param proximoVencimiento  fecha límite para gozar los pendientes aún no vencidos (null si no hay)
+     * @param truncos             días acumulados del año en curso (proporcional, informativo)
+     */
+    public record Resultado(
+            int diasPorAnio,
+            int aniosCompletos,
+            int ganados,
+            int gozados,
+            int pendientes,
+            int vencidos,
+            LocalDate proximoVencimiento,
+            int truncos
+    ) {
+    }
+
+    private SaldoVacaciones() {
+    }
+
+    public static int diasPorAnio(String regimenLaboral) {
+        return "GENERAL".equals(regimenLaboral) || regimenLaboral == null ? 30 : 15;
+    }
+
+    public static Resultado calcular(
+            String regimenLaboral,
+            LocalDate fechaIngreso,
+            LocalDate fecha,
+            List<Vacacion> vacaciones
+    ) {
+        int porAnio = diasPorAnio(regimenLaboral);
+
+        if (fechaIngreso == null || fecha.isBefore(fechaIngreso)) {
+            return new Resultado(porAnio, 0, 0, 0, 0, 0, null, 0);
+        }
+
+        Period servicio = Period.between(fechaIngreso, fecha.plusDays(1));
+        int anios = servicio.getYears();
+        int ganados = anios * porAnio;
+        int gozados = diasGozadosHasta(vacaciones, fecha);
+        int pendientes = ganados - gozados;
+
+        // Vencidos: los días del año k debían gozarse antes del aniversario k+1.
+        int vencidos = 0;
+        if (anios >= 2) {
+            LocalDate limiteUltimoVencido = fechaIngreso.plusYears(anios);
+            int exigidos = (anios - 1) * porAnio;
+            int gozadosAntes = diasGozadosHasta(vacaciones, limiteUltimoVencido.minusDays(1));
+            vencidos = Math.max(0, Math.min(exigidos - gozadosAntes, pendientes));
+        }
+
+        LocalDate proximo = pendientes > vencidos ? fechaIngreso.plusYears(anios + 1).minusDays(1) : null;
+
+        int mesesAnioEnCurso = (int) servicio.minusYears(anios).toTotalMonths();
+        int truncos = mesesAnioEnCurso * porAnio / 12;
+
+        return new Resultado(porAnio, anios, ganados, gozados, pendientes, vencidos, proximo, truncos);
+    }
+
+    /** Días gozados hasta la fecha (inclusive); un periodo en curso cuenta solo hasta esa fecha. */
+    static int diasGozadosHasta(List<Vacacion> vacaciones, LocalDate fecha) {
+        int total = 0;
+        for (Vacacion v : vacaciones) {
+            if (v.getFechaInicio().isAfter(fecha)) {
+                continue;
+            }
+            LocalDate fin = v.getFechaFin().isAfter(fecha) ? fecha : v.getFechaFin();
+            total += (int) ChronoUnit.DAYS.between(v.getFechaInicio(), fin) + 1;
+        }
+        return total;
+    }
+}
