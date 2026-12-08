@@ -432,12 +432,20 @@ public class BoletaPagoPdfService {
         return celda;
     }
 
-    /** Detalle bajo el concepto; por ahora solo horas extra ("2 h al 25% + 1 h al 35%"). */
+    /**
+     * Detalle bajo el concepto: horas extra ("2 h al 25% + 1 h al 35%")
+     * y sueldo prorrateado ("15 de 30 días").
+     */
     private String detalleConcepto(BoletaPagoDetalleDTO linea) {
-        if ("HORAS_EXTRA".equals(linea.getConceptoCodigo())
-                && linea.getObservacion() != null
-                && linea.getObservacion().contains(" h al ")) {
-            return linea.getObservacion();
+        String obs = linea.getObservacion();
+        if (obs == null) {
+            return null;
+        }
+        if ("HORAS_EXTRA".equals(linea.getConceptoCodigo()) && obs.contains(" h al ")) {
+            return obs;
+        }
+        if ("SUELDO_BASICO".equals(linea.getConceptoCodigo()) && obs.endsWith(" días")) {
+            return obs;
         }
         return null;
     }
