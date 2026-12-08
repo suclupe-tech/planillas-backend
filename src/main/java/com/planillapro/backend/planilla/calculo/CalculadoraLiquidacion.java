@@ -22,8 +22,8 @@ import org.springframework.stereotype.Component;
  * - Las vacaciones pagan AFP/ONP y EsSalud; CTS y gratificación no.
  *
  * La remuneración de los días trabajados en el mes del cese se paga en la planilla mensual.
- * Fuera de alcance: indemnización por despido, indemnización vacacional (vacaciones vencidas
- * de más de un año), remuneraciones variables en vacaciones.
+ * La indemnización vacacional la agrega DetallePlanillaService (necesita el registro de vacaciones).
+ * Fuera de alcance: indemnización por despido, remuneraciones variables en vacaciones.
  */
 @Component
 public class CalculadoraLiquidacion {
@@ -39,6 +39,7 @@ public class CalculadoraLiquidacion {
             CalculadoraGratificacion.BONIFICACION_EXTRAORDINARIA,
             VACACIONES_TRUNCAS,
             VACACIONES_NO_GOZADAS,
+            IndemnizacionVacacional.CODIGO,
             CalculadoraPlanilla.ONP,
             CalculadoraPlanilla.AFP_APORTE_OBLIGATORIO,
             CalculadoraPlanilla.AFP_PRIMA_SEGURO,
