@@ -29,6 +29,9 @@ import com.planillapro.backend.planilla.dto.ResumenPlanillaTrabajadorDTO;
 import com.planillapro.backend.asistencia.Asistencia;
 import com.planillapro.backend.asistencia.AsistenciaRepository;
 import com.planillapro.backend.planilla.calculo.CalculadoraCts;
+import com.planillapro.backend.planilla.calculo.CalculadoraLiquidacion;
+import com.planillapro.backend.liquidacion.LiquidacionCese;
+import com.planillapro.backend.liquidacion.LiquidacionCeseRepository;
 import com.planillapro.backend.planilla.calculo.CalculadoraGratificacion;
 import com.planillapro.backend.planilla.calculo.CalculadoraHorasExtra;
 import com.planillapro.backend.planilla.calculo.CalculadoraPlanilla;
@@ -47,6 +50,7 @@ public class DetallePlanillaService {
 
     public static final String TIPO_GRATIFICACION = "GRATIFICACION";
     public static final String TIPO_CTS = "CTS";
+    public static final String TIPO_LIQUIDACION = "LIQUIDACION";
 
     private final DetallePlanillaRepository detallePlanillaRepository;
     private final PeriodoPlanillaRepository periodoPlanillaRepository;
@@ -60,6 +64,8 @@ public class DetallePlanillaService {
     private final AsistenciaRepository asistenciaRepository;
     private final CalculadoraHorasExtra calculadoraHorasExtra;
     private final CalculadoraCts calculadoraCts;
+    private final CalculadoraLiquidacion calculadoraLiquidacion;
+    private final LiquidacionCeseRepository liquidacionCeseRepository;
 
     public DetallePlanillaService(
             DetallePlanillaRepository detallePlanillaRepository,
@@ -73,7 +79,9 @@ public class DetallePlanillaService {
             ParametroLegalService parametroLegalService,
             AsistenciaRepository asistenciaRepository,
             CalculadoraHorasExtra calculadoraHorasExtra,
-            CalculadoraCts calculadoraCts
+            CalculadoraCts calculadoraCts,
+            CalculadoraLiquidacion calculadoraLiquidacion,
+            LiquidacionCeseRepository liquidacionCeseRepository
     ) {
         this.detallePlanillaRepository = detallePlanillaRepository;
         this.periodoPlanillaRepository = periodoPlanillaRepository;
@@ -87,6 +95,8 @@ public class DetallePlanillaService {
         this.asistenciaRepository = asistenciaRepository;
         this.calculadoraHorasExtra = calculadoraHorasExtra;
         this.calculadoraCts = calculadoraCts;
+        this.calculadoraLiquidacion = calculadoraLiquidacion;
+        this.liquidacionCeseRepository = liquidacionCeseRepository;
     }
 
     @Transactional
@@ -407,10 +417,20 @@ public class DetallePlanillaService {
             return generarCts(periodo);
         }
 
-        List<Trabajador> trabajadoresActivos = trabajadorRepository
-                .findByEmpresaIdAndEstado(periodo.getEmpresa().getId(), "ACTIVO");
+        if (TIPO_LIQUIDACION.equalsIgnoreCase(periodo.getTipo())) {
+            return generarLiquidacion(periodo);
+        }
 
         boolean esMensual = "MENSUAL".equalsIgnoreCase(periodo.getTipo());
+
+        // En la planilla mensual también entran quienes cesaron dentro del mes:
+        // se les pagan los días trabajados (la liquidación cubre solo los beneficios truncos).
+        List<Trabajador> trabajadoresActivos = esMensual
+                ? trabajadorRepository.findByEmpresaId(periodo.getEmpresa().getId()).stream()
+                        .filter(t -> "ACTIVO".equals(t.getEstado())
+                                || (t.getFechaCese() != null && dentroDe(t.getFechaCese(), periodo)))
+                        .toList()
+                : trabajadorRepository.findByEmpresaIdAndEstado(periodo.getEmpresa().getId(), "ACTIVO");
         String resultado;
 
         if (esMensual) {
@@ -531,6 +551,85 @@ public class DetallePlanillaService {
         );
 
         return calcularResumenPeriodo(periodo.getId());
+    }
+
+    /** Liquidación de un solo trabajador: CTS, gratificación y vacaciones truncas. */
+    private ResumenPlanillaPeriodoDTO generarLiquidacion(PeriodoPlanilla periodo) {
+        LiquidacionCese liquidacion = liquidacionCeseRepository.findByPeriodoPlanillaId(periodo.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Datos de liquidación no encontrados"));
+        Trabajador trabajador = liquidacion.getTrabajador();
+        LocalDate cese = liquidacion.getFechaCese();
+        String regimenLaboral = periodo.getEmpresa().getRegimenLaboral();
+
+        // Gratificación y horas extra ya pagadas en el semestre CTS en curso.
+        LocalDate inicioCts = CalculadoraLiquidacion.inicioSemestreCts(cese);
+        List<PeriodoPlanilla> periodosEmpresa = periodoPlanillaRepository.findByEmpresaId(periodo.getEmpresa().getId());
+        BigDecimal gratificacion = periodosEmpresa.stream()
+                .filter(p -> TIPO_GRATIFICACION.equalsIgnoreCase(p.getTipo()))
+                .filter(p -> !p.getFechaFin().isBefore(inicioCts) && !p.getFechaFin().isAfter(cese))
+                .map(p -> montoConcepto(p, trabajador, CalculadoraGratificacion.GRATIFICACION))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<BigDecimal> horasExtraPorMes = periodosEmpresa.stream()
+                .filter(p -> "MENSUAL".equalsIgnoreCase(p.getTipo()))
+                .filter(p -> !p.getFechaInicio().isBefore(inicioCts) && !p.getFechaInicio().isAfter(cese))
+                .map(p -> montoConcepto(p, trabajador, CalculadoraHorasExtra.HORAS_EXTRA))
+                .toList();
+
+        List<LineaCalculo> lineas = calculadoraLiquidacion.calcular(
+                new CalculadoraLiquidacion.Datos(
+                        regimenLaboral,
+                        trabajador.getSistemaPension(),
+                        trabajador.getSueldoBase(),
+                        Boolean.TRUE.equals(trabajador.getTieneAsignacionFamiliar()),
+                        trabajador.getFechaIngreso(),
+                        cese,
+                        liquidacion.getDiasVacacionesPendientes(),
+                        gratificacion,
+                        horasExtraPorMes
+                ),
+                obtenerParametros(trabajador, cese),
+                parametroLegalService.obtenerValor(ParametroLegalService.BONIFICACION_EXTRAORDINARIA_PORCENTAJE, cese)
+        );
+
+        List<DetallePlanilla> detalles = detallePlanillaRepository
+                .findByPeriodoPlanillaIdAndTrabajadorId(periodo.getId(), trabajador.getId());
+        guardarLineas(periodo, trabajador, detalles, lineas,
+                buscarConceptos(CalculadoraLiquidacion.CONCEPTOS_AUTOMATICOS),
+                CalculadoraLiquidacion.CONCEPTOS_AUTOMATICOS);
+
+        auditoriaPlanillaService.registrar(
+                periodo.getEmpresa(),
+                periodo,
+                trabajador,
+                null,
+                "GENERAR_PLANILLA",
+                "Se calculó la liquidación por cese (" + liquidacion.getMotivoCese() + ", " + cese + ")."
+                        + (gratificacion.signum() == 0 ? " Sin gratificación registrada en el semestre CTS." : "")
+        );
+
+        return calcularResumenPeriodo(periodo.getId());
+    }
+
+    /** La bonificación extraordinaria se muestra justo después de la gratificación (trunca o no). */
+    static List<BoletaPagoDetalleDTO> bonificacionTrasGratificacion(List<BoletaPagoDetalleDTO> ingresos) {
+        List<BoletaPagoDetalleDTO> ordenados = new java.util.ArrayList<>(ingresos);
+        Optional<BoletaPagoDetalleDTO> bonificacion = ordenados.stream()
+                .filter(l -> CalculadoraGratificacion.BONIFICACION_EXTRAORDINARIA.equals(l.getConceptoCodigo()))
+                .findFirst();
+        if (bonificacion.isEmpty()) {
+            return ordenados;
+        }
+        ordenados.remove(bonificacion.get());
+        int posicion = -1;
+        for (int i = 0; i < ordenados.size(); i++) {
+            String codigo = ordenados.get(i).getConceptoCodigo();
+            if (CalculadoraGratificacion.GRATIFICACION.equals(codigo)
+                    || CalculadoraLiquidacion.GRATIFICACION_TRUNCA.equals(codigo)) {
+                posicion = i;
+            }
+        }
+        ordenados.add(posicion + 1 == 0 ? ordenados.size() : posicion + 1, bonificacion.get());
+        return ordenados;
     }
 
     private static boolean dentroDe(LocalDate fecha, PeriodoPlanilla periodo) {
@@ -687,7 +786,7 @@ public class DetallePlanillaService {
         response.setCargo(trabajador.getCargo());
         response.setArea(trabajador.getArea());
 
-        response.setIngresos(ingresos);
+        response.setIngresos(bonificacionTrasGratificacion(ingresos));
         response.setDescuentos(descuentos);
 
         response.setTotalIngresos(totalIngresos);
@@ -710,6 +809,8 @@ public class DetallePlanillaService {
         response.setTipoComisionAfp(trabajador.getTipoComisionAfp());
         response.setCuspp(trabajador.getCuspp());
 
+        response.setTrabajadorFechaCese(trabajador.getFechaCese());
+        response.setMotivoCese(trabajador.getMotivoCese());
         response.setPeriodoFechaInicio(periodo.getFechaInicio());
         response.setPeriodoFechaFin(periodo.getFechaFin());
         response.setDiasLaborados(calcularDiasLaborados(periodo, trabajador));

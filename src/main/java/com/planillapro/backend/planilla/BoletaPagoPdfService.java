@@ -210,8 +210,10 @@ public class BoletaPagoPdfService {
         Paragraph titulo = new Paragraph();
         titulo.setLeading(13);
         titulo.setAlignment(Element.ALIGN_CENTER);
-        titulo.add(new Chunk("CTS".equals(b.getPeriodoTipo()) ? "LIQUIDACIÓN CTS\n" : "BOLETA DE PAGO\n", F_TITULO));
-        titulo.add(new Chunk(texto(b.getPeriodoNombre()) + "\n", F_SUBTITULO));
+        boolean liquidacion = esLiquidacion(b);
+        String nombreDocumento = liquidacion ? "LIQUIDACIÓN" : "CTS".equals(b.getPeriodoTipo()) ? "LIQUIDACIÓN CTS" : "BOLETA DE PAGO";
+        titulo.add(new Chunk(nombreDocumento + "\n", F_TITULO));
+        titulo.add(new Chunk((liquidacion ? "Beneficios sociales por cese" : texto(b.getPeriodoNombre())) + "\n", F_SUBTITULO));
         titulo.add(new Chunk("Del " + fecha(b.getPeriodoFechaInicio()) + " al " + fecha(b.getPeriodoFechaFin()), F_SUBTITULO));
 
         PdfPCell celdaTitulo = new PdfPCell(titulo);
@@ -257,8 +259,13 @@ public class BoletaPagoPdfService {
         tabla.addCell(dato("CUSPP", "AFP".equals(b.getSistemaPension()) ? texto(b.getCuspp()) : "-"));
 
         tabla.addCell(dato("Tipo de planilla", nombreTipo(b.getPeriodoTipo())));
-        tabla.addCell(dato("Días laborados", b.getDiasLaborados() != null ? String.valueOf(b.getDiasLaborados()) : "-"));
-        tabla.addCell(dato("Horas extra", horas(b.getHorasExtra())));
+        if (esLiquidacion(b)) {
+            tabla.addCell(dato("Fecha de cese", fecha(b.getTrabajadorFechaCese())));
+            tabla.addCell(dato("Motivo de cese", nombreMotivo(b.getMotivoCese())));
+        } else {
+            tabla.addCell(dato("Días laborados", b.getDiasLaborados() != null ? String.valueOf(b.getDiasLaborados()) : "-"));
+            tabla.addCell(dato("Horas extra", horas(b.getHorasExtra())));
+        }
         tabla.addCell(dato("Fecha de emisión", fecha(b.getFechaEmision())));
 
         return tabla;
@@ -354,7 +361,9 @@ public class BoletaPagoPdfService {
 
         Paragraph netoTexto = new Paragraph();
         netoTexto.setAlignment(Element.ALIGN_RIGHT);
-        netoTexto.add(new Chunk("CTS".equals(b.getPeriodoTipo()) ? "MONTO A DEPOSITAR\n" : "NETO A PAGAR\n", F_LABEL));
+        String etiquetaNeto = "CTS".equals(b.getPeriodoTipo()) ? "MONTO A DEPOSITAR"
+                : esLiquidacion(b) ? "TOTAL A PAGAR" : "NETO A PAGAR";
+        netoTexto.add(new Chunk(etiquetaNeto + "\n", F_LABEL));
         netoTexto.add(new Chunk("S/ " + monto(b.getNetoPagar()), F_NETO));
 
         PdfPCell derecha = new PdfPCell(netoTexto);
@@ -396,8 +405,12 @@ public class BoletaPagoPdfService {
 
     private Paragraph pie(BoletaPagoTrabajadorDTO b, boolean firmaManuscrita) {
         String texto = firmaManuscrita
-                ? "Boleta impresa en duplicado: el original queda con el trabajador y la copia firmada con el empleador."
-                : "Boleta emitida por medios electrónicos. El empleador debe conservar la constancia de recepción del trabajador.";
+                ? "Documento impreso en duplicado: el original queda con el trabajador y la copia firmada con el empleador."
+                : "Documento emitido por medios electrónicos. El empleador debe conservar la constancia de recepción del trabajador.";
+
+        if (esLiquidacion(b)) {
+            texto = "Los beneficios sociales deben pagarse dentro de las 48 horas siguientes al cese. " + texto;
+        }
 
         Paragraph p = new Paragraph(texto + "  ·  Generado con PlanillaPro", F_TEXTO_GRIS);
         p.setAlignment(Element.ALIGN_CENTER);
@@ -442,7 +455,11 @@ public class BoletaPagoPdfService {
         }
         boolean mostrar = ("HORAS_EXTRA".equals(linea.getConceptoCodigo()) && obs.contains(" h al "))
                 || ("SUELDO_BASICO".equals(linea.getConceptoCodigo()) && obs.endsWith(" días"))
-                || ("CTS".equals(linea.getConceptoCodigo()) && obs.startsWith("Sueldo "));
+                || (("CTS".equals(linea.getConceptoCodigo()) || "CTS_TRUNCA".equals(linea.getConceptoCodigo()))
+                        && obs.startsWith("Sueldo "))
+                || ("GRATIFICACION_TRUNCA".equals(linea.getConceptoCodigo()) && obs.contains(" del semestre"))
+                || ("VACACIONES_TRUNCAS".equals(linea.getConceptoCodigo()) && obs.startsWith("Récord "))
+                || ("VACACIONES_NO_GOZADAS".equals(linea.getConceptoCodigo()) && obs.contains(" días · "));
         return mostrar ? List.of(obs.split("\n")) : List.of();
     }
 
@@ -539,10 +556,32 @@ public class BoletaPagoPdfService {
         if ("CTS".equals(tipo)) {
             return "CTS";
         }
+        if ("LIQUIDACION".equals(tipo)) {
+            return "Liquidación por cese";
+        }
         if ("MENSUAL".equals(tipo)) {
             return "Mensual";
         }
         return texto(tipo);
+    }
+
+    private static boolean esLiquidacion(BoletaPagoTrabajadorDTO b) {
+        return "LIQUIDACION".equals(b.getPeriodoTipo());
+    }
+
+    private String nombreMotivo(String motivo) {
+        if (motivo == null) {
+            return "-";
+        }
+        return switch (motivo) {
+            case "RENUNCIA" -> "Renuncia";
+            case "TERMINO_CONTRATO" -> "Término de contrato";
+            case "MUTUO_DISENSO" -> "Mutuo disenso";
+            case "DESPIDO" -> "Despido";
+            case "JUBILACION" -> "Jubilación";
+            case "FALLECIMIENTO" -> "Fallecimiento";
+            default -> "Otro";
+        };
     }
 
     private String capitalizar(String texto) {

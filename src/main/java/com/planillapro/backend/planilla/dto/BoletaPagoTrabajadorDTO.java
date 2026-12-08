@@ -32,6 +32,8 @@ public class BoletaPagoTrabajadorDTO {
     private String trabajadorTipoDocumento;
     private String trabajadorDocumento;
     private LocalDate trabajadorFechaIngreso;
+    private LocalDate trabajadorFechaCese;
+    private String motivoCese;
     private BigDecimal sueldoBase;
     private String sistemaPension;
     private String afp;

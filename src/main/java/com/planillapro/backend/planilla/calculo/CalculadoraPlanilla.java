@@ -60,7 +60,41 @@ public class CalculadoraPlanilla {
         BigDecimal basePension = datos.ingresosAfectosPension().add(asignacionFamiliar);
         BigDecimal baseEssalud = datos.ingresosAfectosEssalud().add(asignacionFamiliar);
 
-        if ("AFP".equals(datos.sistemaPension())) {
+        lineas.addAll(lineasPension(datos.sistemaPension(), basePension, parametros));
+
+        // EsSalud: la base mínima es la RMV.
+        BigDecimal baseEssaludFinal = baseEssalud.max(parametros.rmv());
+        lineas.add(new LineaCalculo(ESSALUD, porcentaje(baseEssaludFinal, parametros.essaludTasa())));
+
+        return lineas;
+    }
+
+    /**
+     * Aportes sobre ingresos sueltos (p. ej. vacaciones en una liquidación):
+     * AFP/ONP y EsSalud sin base mínima, porque la RMV ya se aplicó en la planilla del mes.
+     * Microempresa: sin EsSalud (sus trabajadores van al SIS).
+     */
+    public List<LineaCalculo> calcularAportesSobre(
+            String regimenLaboral,
+            String sistemaPension,
+            BigDecimal base,
+            ParametrosCalculo parametros
+    ) {
+        List<LineaCalculo> lineas = new ArrayList<>();
+        if (base.signum() <= 0) {
+            return lineas;
+        }
+        lineas.addAll(lineasPension(sistemaPension, base, parametros));
+        if (!"MICRO_EMPRESA".equals(regimenLaboral)) {
+            lineas.add(new LineaCalculo(ESSALUD, porcentaje(base, parametros.essaludTasa())));
+        }
+        return lineas;
+    }
+
+    private List<LineaCalculo> lineasPension(String sistemaPension, BigDecimal basePension, ParametrosCalculo parametros) {
+        List<LineaCalculo> lineas = new ArrayList<>();
+
+        if ("AFP".equals(sistemaPension)) {
             lineas.add(new LineaCalculo(
                     AFP_APORTE_OBLIGATORIO,
                     porcentaje(basePension, parametros.afpAporteObligatorio())
@@ -81,10 +115,6 @@ public class CalculadoraPlanilla {
         } else {
             lineas.add(new LineaCalculo(ONP, porcentaje(basePension, parametros.onpTasa())));
         }
-
-        // EsSalud: la base mínima es la RMV.
-        BigDecimal baseEssaludFinal = baseEssalud.max(parametros.rmv());
-        lineas.add(new LineaCalculo(ESSALUD, porcentaje(baseEssaludFinal, parametros.essaludTasa())));
 
         return lineas;
     }

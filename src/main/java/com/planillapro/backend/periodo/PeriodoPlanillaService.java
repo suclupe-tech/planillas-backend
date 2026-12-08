@@ -68,6 +68,10 @@ public class PeriodoPlanillaService {
             calculadoraGratificacion.validarSemestre(request.getFechaInicio(), request.getFechaFin());
         }
 
+        if (DetallePlanillaService.TIPO_LIQUIDACION.equalsIgnoreCase(request.getTipo())) {
+            throw new BusinessException("Las liquidaciones se crean desde la ficha del trabajador (cese)");
+        }
+
         if (DetallePlanillaService.TIPO_CTS.equalsIgnoreCase(request.getTipo())) {
             calculadoraCts.validarRegimen(empresa.getRegimenLaboral());
             calculadoraCts.validarSemestre(request.getFechaInicio(), request.getFechaFin());

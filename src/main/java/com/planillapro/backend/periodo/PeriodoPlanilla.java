@@ -11,15 +11,7 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 @Entity
-@Table(
-        name = "periodo_planilla",
-        uniqueConstraints = {
-                @UniqueConstraint(
-                        name = "uk_periodo_planilla_empresa_fechas",
-                        columnNames = {"empresa_id", "tipo", "fecha_inicio", "fecha_fin"}
-                )
-        }
-)
+@Table(name = "periodo_planilla")
 public class PeriodoPlanilla {
 
     @Id
@@ -29,6 +21,11 @@ public class PeriodoPlanilla {
     @ManyToOne
     @JoinColumn(name = "empresa_id", nullable = false)
     private Empresa empresa;
+
+    /** Solo en liquidaciones: el periodo es de un único trabajador. */
+    @ManyToOne
+    @JoinColumn(name = "trabajador_id")
+    private com.planillapro.backend.trabajador.Trabajador trabajador;
 
     @Column(name = "nombre", nullable = false, length = 120)
     private String nombre;
