@@ -270,9 +270,14 @@ public class BoletaPagoPdfService {
         tabla.setWidthPercentage(100);
         tabla.setWidths(new float[]{36, 36, 28});
 
-        tabla.addCell(columnaConceptos("INGRESOS", b.getIngresos(), "Total ingresos", b.getTotalIngresos()));
-        tabla.addCell(columnaConceptos("DESCUENTOS", b.getDescuentos(), "Total descuentos", b.getTotalDescuentos()));
-        tabla.addCell(columnaConceptos("APORTES DEL EMPLEADOR", b.getAportesEmpleador(), "Total aportes", b.getTotalAportesEmpleador()));
+        // Misma cantidad de filas en las tres columnas para que los totales queden alineados.
+        int filas = Math.max(5, Math.max(filasDe(b.getIngresos()),
+                Math.max(filasDe(b.getDescuentos()), filasDe(b.getAportesEmpleador()))));
+
+        tabla.addCell(columnaConceptos("INGRESOS", b.getIngresos(), "Total ingresos", b.getTotalIngresos(), filas));
+        tabla.addCell(columnaConceptos("DESCUENTOS", b.getDescuentos(), "Total descuentos", b.getTotalDescuentos(), filas));
+        tabla.addCell(columnaConceptos("APORTES DEL EMPLEADOR", b.getAportesEmpleador(), "Total aportes",
+                b.getTotalAportesEmpleador(), filas));
 
         return tabla;
     }
@@ -281,7 +286,8 @@ public class BoletaPagoPdfService {
             String titulo,
             List<BoletaPagoDetalleDTO> lineas,
             String etiquetaTotal,
-            BigDecimal total
+            BigDecimal total,
+            int filas
     ) throws Exception {
         PdfPTable interna = new PdfPTable(2);
         interna.setWidthPercentage(100);
@@ -291,23 +297,27 @@ public class BoletaPagoPdfService {
         cabecera.setColspan(2);
         interna.addCell(cabecera);
 
-        // Altura mínima pareja para que las tres columnas se vean alineadas.
-        int filas = Math.max(5, lineas == null ? 0 : lineas.size());
+        int usadas = 0;
 
-        for (int i = 0; i < filas; i++) {
-            if (lineas != null && i < lineas.size()) {
-                BoletaPagoDetalleDTO linea = lineas.get(i);
+        if (lineas == null || lineas.isEmpty()) {
+            interna.addCell(filaCompleta("Sin conceptos", F_TEXTO_GRIS));
+            usadas++;
+        } else {
+            for (BoletaPagoDetalleDTO linea : lineas) {
                 interna.addCell(celdaLinea(linea.getConceptoNombre(), Element.ALIGN_LEFT, F_TEXTO));
                 interna.addCell(celdaLinea(monto(linea.getMonto()), Element.ALIGN_RIGHT, F_TEXTO));
-            } else if (i == 0) {
-                PdfPCell vacio = celdaLinea("Sin conceptos", Element.ALIGN_LEFT, F_TEXTO_GRIS);
-                vacio.setColspan(2);
-                interna.addCell(vacio);
-            } else {
-                PdfPCell vacio = celdaLinea(" ", Element.ALIGN_LEFT, F_TEXTO);
-                vacio.setColspan(2);
-                interna.addCell(vacio);
+                usadas++;
+
+                String detalle = detalleConcepto(linea);
+                if (detalle != null) {
+                    interna.addCell(filaCompleta("   " + detalle, F_TEXTO_GRIS));
+                    usadas++;
+                }
             }
+        }
+
+        for (; usadas < filas; usadas++) {
+            interna.addCell(filaCompleta(" ", F_TEXTO));
         }
 
         PdfPCell etiqueta = celdaLinea(etiquetaTotal, Element.ALIGN_LEFT, F_TOTAL);
@@ -422,6 +432,29 @@ public class BoletaPagoPdfService {
         return celda;
     }
 
+    /** Detalle bajo el concepto; por ahora solo horas extra ("2 h al 25% + 1 h al 35%"). */
+    private String detalleConcepto(BoletaPagoDetalleDTO linea) {
+        if ("HORAS_EXTRA".equals(linea.getConceptoCodigo())
+                && linea.getObservacion() != null
+                && linea.getObservacion().contains(" h al ")) {
+            return linea.getObservacion();
+        }
+        return null;
+    }
+
+    private int filasDe(List<BoletaPagoDetalleDTO> lineas) {
+        if (lineas == null || lineas.isEmpty()) {
+            return 1;
+        }
+        return lineas.size() + (int) lineas.stream().filter(l -> detalleConcepto(l) != null).count();
+    }
+
+    private PdfPCell filaCompleta(String texto, Font font) {
+        PdfPCell celda = celdaLinea(texto, Element.ALIGN_LEFT, font);
+        celda.setColspan(2);
+        return celda;
+    }
+
     private PdfPCell celdaLinea(String texto, int alineacion, Font font) {
         PdfPCell celda = new PdfPCell(new Phrase(texto, font));
         celda.setBorder(Rectangle.NO_BORDER);
@@ -430,6 +463,7 @@ public class BoletaPagoPdfService {
         celda.setPaddingRight(6);
         celda.setPaddingTop(3);
         celda.setPaddingBottom(3);
+        celda.setMinimumHeight(17);
         return celda;
     }
 

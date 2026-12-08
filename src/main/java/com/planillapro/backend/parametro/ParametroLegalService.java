@@ -24,6 +24,10 @@ public class ParametroLegalService {
     public static final String AFP_COMISION_FLUJO_PREFIJO = "AFP_COMISION_FLUJO_";
     public static final String AFP_COMISION_MIXTA_FLUJO = "AFP_COMISION_MIXTA_FLUJO";
     public static final String BONIFICACION_EXTRAORDINARIA_PORCENTAJE = "BONIFICACION_EXTRAORDINARIA_PORCENTAJE";
+    public static final String HORAS_EXTRA_SOBRETASA_PRIMER_TRAMO = "HORAS_EXTRA_SOBRETASA_PRIMER_TRAMO";
+    public static final String HORAS_EXTRA_SOBRETASA_SEGUNDO_TRAMO = "HORAS_EXTRA_SOBRETASA_SEGUNDO_TRAMO";
+    public static final String HORAS_EXTRA_HORAS_PRIMER_TRAMO = "HORAS_EXTRA_HORAS_PRIMER_TRAMO";
+    public static final String JORNADA_DIARIA_HORAS = "JORNADA_DIARIA_HORAS";
 
     private final ParametroLegalRepository parametroLegalRepository;
 

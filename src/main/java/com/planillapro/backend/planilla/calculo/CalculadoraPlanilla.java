@@ -49,10 +49,10 @@ public class CalculadoraPlanilla {
         List<LineaCalculo> lineas = new ArrayList<>();
 
         // Asignación familiar: solo régimen general (en MYPE no es obligatoria; por confirmar).
-        BigDecimal asignacionFamiliar = BigDecimal.ZERO;
+        BigDecimal asignacionFamiliar = asignacionFamiliar(
+                datos.regimenLaboral(), datos.tieneAsignacionFamiliar(), parametros);
 
-        if ("GENERAL".equals(datos.regimenLaboral()) && datos.tieneAsignacionFamiliar()) {
-            asignacionFamiliar = porcentaje(parametros.rmv(), parametros.asignacionFamiliarPorcentaje());
+        if (asignacionFamiliar.signum() > 0) {
             lineas.add(new LineaCalculo(ASIGNACION_FAMILIAR, asignacionFamiliar));
         }
 
@@ -87,6 +87,14 @@ public class CalculadoraPlanilla {
         lineas.add(new LineaCalculo(ESSALUD, porcentaje(baseEssaludFinal, parametros.essaludTasa())));
 
         return lineas;
+    }
+
+    /** 10 % de la RMV, solo en régimen general y si tiene hijos. */
+    public BigDecimal asignacionFamiliar(String regimenLaboral, boolean tieneHijos, ParametrosCalculo parametros) {
+        if ("GENERAL".equals(regimenLaboral) && tieneHijos) {
+            return porcentaje(parametros.rmv(), parametros.asignacionFamiliarPorcentaje());
+        }
+        return BigDecimal.ZERO;
     }
 
     private BigDecimal porcentaje(BigDecimal base, BigDecimal tasa) {
