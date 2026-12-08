@@ -62,4 +62,23 @@ public class TrabajadorRequestDTO {
     @NotNull(message = "El sueldo base es obligatorio")
     @DecimalMin(value = "0.00", message = "El sueldo base no puede ser negativo")
     private BigDecimal sueldoBase;
+
+    // Opcionales para no romper el frontend actual: si no se envían,
+    // al crear se usa ONP sin asignación familiar y al actualizar se conserva lo guardado.
+    @Pattern(regexp = "AFP|ONP", message = "El sistema de pensión debe ser AFP u ONP")
+    private String sistemaPension;
+
+    @Pattern(
+            regexp = "HABITAT|INTEGRA|PRIMA|PROFUTURO",
+            message = "La AFP debe ser HABITAT, INTEGRA, PRIMA o PROFUTURO"
+    )
+    private String afp;
+
+    @Pattern(regexp = "FLUJO|MIXTA", message = "El tipo de comisión AFP debe ser FLUJO o MIXTA")
+    private String tipoComisionAfp;
+
+    @Size(max = 12, message = "El CUSPP no debe superar 12 caracteres")
+    private String cuspp;
+
+    private Boolean tieneAsignacionFamiliar;
 }

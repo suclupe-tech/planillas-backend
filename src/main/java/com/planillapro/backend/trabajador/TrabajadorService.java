@@ -63,6 +63,7 @@ public class TrabajadorService {
         trabajador.setRegimenLaboral(request.getRegimenLaboral());
         trabajador.setSueldoBase(request.getSueldoBase());
         trabajador.setEstado("ACTIVO");
+        aplicarDatosPrevisionales(trabajador, request);
 
         Trabajador trabajadorGuardado = trabajadorRepository.save(trabajador);
 
@@ -144,6 +145,7 @@ public class TrabajadorService {
         trabajador.setTipoContrato(request.getTipoContrato());
         trabajador.setRegimenLaboral(request.getRegimenLaboral());
         trabajador.setSueldoBase(request.getSueldoBase());
+        aplicarDatosPrevisionales(trabajador, request);
 
         Trabajador trabajadorActualizado = trabajadorRepository.save(trabajador);
 
@@ -200,6 +202,33 @@ public class TrabajadorService {
         }
     }
 
+    private void aplicarDatosPrevisionales(Trabajador trabajador, TrabajadorRequestDTO request) {
+        if (request.getTieneAsignacionFamiliar() != null) {
+            trabajador.setTieneAsignacionFamiliar(request.getTieneAsignacionFamiliar());
+        }
+
+        if (request.getSistemaPension() == null) {
+            return;
+        }
+
+        if ("AFP".equals(request.getSistemaPension())) {
+            if (request.getAfp() == null || request.getTipoComisionAfp() == null) {
+                throw new BusinessException("Si el trabajador está en AFP, debe indicar la AFP y el tipo de comisión");
+            }
+
+            trabajador.setSistemaPension("AFP");
+            trabajador.setAfp(request.getAfp());
+            trabajador.setTipoComisionAfp(request.getTipoComisionAfp());
+            trabajador.setCuspp(request.getCuspp());
+            return;
+        }
+
+        trabajador.setSistemaPension("ONP");
+        trabajador.setAfp(null);
+        trabajador.setTipoComisionAfp(null);
+        trabajador.setCuspp(null);
+    }
+
     private TrabajadorResponseDTO convertirAResponse(Trabajador trabajador) {
         TrabajadorResponseDTO response = new TrabajadorResponseDTO();
 
@@ -229,6 +258,12 @@ public class TrabajadorService {
         response.setRegimenLaboral(trabajador.getRegimenLaboral());
 
         response.setSueldoBase(trabajador.getSueldoBase());
+
+        response.setSistemaPension(trabajador.getSistemaPension());
+        response.setAfp(trabajador.getAfp());
+        response.setTipoComisionAfp(trabajador.getTipoComisionAfp());
+        response.setCuspp(trabajador.getCuspp());
+        response.setTieneAsignacionFamiliar(trabajador.getTieneAsignacionFamiliar());
 
         response.setEstado(trabajador.getEstado());
 

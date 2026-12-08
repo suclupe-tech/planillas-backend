@@ -38,6 +38,12 @@ public class TrabajadorResponseDTO {
 
     private BigDecimal sueldoBase;
 
+    private String sistemaPension;
+    private String afp;
+    private String tipoComisionAfp;
+    private String cuspp;
+    private Boolean tieneAsignacionFamiliar;
+
     private String estado;
 
     private LocalDateTime createdAt;

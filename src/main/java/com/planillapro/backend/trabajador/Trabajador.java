@@ -76,6 +76,21 @@ public class Trabajador {
     @Column(name = "sueldo_base", nullable = false, precision = 12, scale = 2)
     private BigDecimal sueldoBase = BigDecimal.ZERO;
 
+    @Column(name = "sistema_pension", nullable = false, length = 10)
+    private String sistemaPension = "ONP";
+
+    @Column(name = "afp", length = 20)
+    private String afp;
+
+    @Column(name = "tipo_comision_afp", length = 10)
+    private String tipoComisionAfp;
+
+    @Column(name = "cuspp", length = 12)
+    private String cuspp;
+
+    @Column(name = "tiene_asignacion_familiar", nullable = false)
+    private Boolean tieneAsignacionFamiliar = false;
+
     @Column(name = "estado", nullable = false, length = 20)
     private String estado = "ACTIVO";
 

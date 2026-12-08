@@ -34,6 +34,9 @@ public class Empresa {
     @Column(name = "email", length = 120)
     private String email;
 
+    @Column(name = "regimen_laboral", nullable = false, length = 20)
+    private String regimenLaboral = "GENERAL";
+
     @Column(name = "estado", nullable = false, length = 20)
     private String estado = "ACTIVA";
 

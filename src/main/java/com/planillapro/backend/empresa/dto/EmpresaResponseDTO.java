@@ -16,6 +16,7 @@ public class EmpresaResponseDTO {
     private String direccion;
     private String telefono;
     private String email;
+    private String regimenLaboral;
     private String estado;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

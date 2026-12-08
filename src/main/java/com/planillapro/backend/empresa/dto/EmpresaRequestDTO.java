@@ -31,4 +31,10 @@ public class EmpresaRequestDTO {
     @Email(message = "El email no tiene un formato válido")
     @Size(max = 120, message = "El email no debe superar 120 caracteres")
     private String email;
+
+    @Pattern(
+            regexp = "GENERAL|PEQUENA_EMPRESA|MICRO_EMPRESA",
+            message = "El régimen laboral debe ser GENERAL, PEQUENA_EMPRESA o MICRO_EMPRESA"
+    )
+    private String regimenLaboral;
 }
