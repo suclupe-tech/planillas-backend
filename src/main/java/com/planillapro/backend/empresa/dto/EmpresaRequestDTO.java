@@ -37,4 +37,21 @@ public class EmpresaRequestDTO {
             message = "El régimen laboral debe ser GENERAL, PEQUENA_EMPRESA o MICRO_EMPRESA"
     )
     private String regimenLaboral;
+
+    @Size(max = 150, message = "El nombre del representante legal no debe superar 150 caracteres")
+    private String representanteLegal;
+
+    @Pattern(regexp = "DNI|CE", message = "El documento del representante debe ser DNI o CE")
+    private String representanteTipoDocumento;
+
+    @Pattern(regexp = "[A-Za-z0-9]{8,12}", message = "El documento del representante debe tener entre 8 y 12 caracteres")
+    private String representanteNumeroDocumento;
+
+    // Imagen como data URL. ~270 000 caracteres en base64 ≈ 200 KB de imagen.
+    @Size(max = 270000, message = "El logo no debe superar 200 KB")
+    @Pattern(
+            regexp = "data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+",
+            message = "El logo debe ser una imagen PNG, JPG o WEBP"
+    )
+    private String logo;
 }

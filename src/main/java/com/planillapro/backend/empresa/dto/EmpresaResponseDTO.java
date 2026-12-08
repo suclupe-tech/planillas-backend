@@ -17,6 +17,10 @@ public class EmpresaResponseDTO {
     private String telefono;
     private String email;
     private String regimenLaboral;
+    private String representanteLegal;
+    private String representanteTipoDocumento;
+    private String representanteNumeroDocumento;
+    private String logo;
     private String estado;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

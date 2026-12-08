@@ -34,6 +34,18 @@ public class Empresa {
     @Column(name = "email", length = 120)
     private String email;
 
+    @Column(name = "representante_legal", length = 150)
+    private String representanteLegal;
+
+    @Column(name = "representante_tipo_documento", length = 20)
+    private String representanteTipoDocumento;
+
+    @Column(name = "representante_numero_documento", length = 20)
+    private String representanteNumeroDocumento;
+
+    @Column(name = "logo", columnDefinition = "TEXT")
+    private String logo;
+
     @Column(name = "regimen_laboral", nullable = false, length = 20)
     private String regimenLaboral = "GENERAL";
 
