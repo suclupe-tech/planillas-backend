@@ -11,6 +11,7 @@ import com.planillapro.backend.periodo.dto.PeriodoPlanillaResponseDTO;
 import org.springframework.stereotype.Service;
 import com.planillapro.backend.planilla.AuditoriaPlanillaService;
 import com.planillapro.backend.planilla.DetallePlanillaService;
+import com.planillapro.backend.planilla.calculo.CalculadoraCts;
 import com.planillapro.backend.planilla.calculo.CalculadoraGratificacion;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,19 +25,22 @@ public class PeriodoPlanillaService {
     private final AuthenticatedUserService authenticatedUserService;
     private final AuditoriaPlanillaService auditoriaPlanillaService;
     private final CalculadoraGratificacion calculadoraGratificacion;
+    private final CalculadoraCts calculadoraCts;
 
     public PeriodoPlanillaService(
             PeriodoPlanillaRepository periodoPlanillaRepository,
             EmpresaRepository empresaRepository,
             AuthenticatedUserService authenticatedUserService,
             AuditoriaPlanillaService auditoriaPlanillaService,
-            CalculadoraGratificacion calculadoraGratificacion
+            CalculadoraGratificacion calculadoraGratificacion,
+            CalculadoraCts calculadoraCts
     ) {
         this.periodoPlanillaRepository = periodoPlanillaRepository;
         this.empresaRepository = empresaRepository;
         this.authenticatedUserService = authenticatedUserService;
         this.auditoriaPlanillaService = auditoriaPlanillaService;
         this.calculadoraGratificacion = calculadoraGratificacion;
+        this.calculadoraCts = calculadoraCts;
     }
 
     public PeriodoPlanillaResponseDTO crear(PeriodoPlanillaRequestDTO request) {
@@ -62,6 +66,11 @@ public class PeriodoPlanillaService {
             // Se avisa al crear, y no recién al calcular, si la gratificación no corresponde.
             calculadoraGratificacion.validarRegimen(empresa.getRegimenLaboral());
             calculadoraGratificacion.validarSemestre(request.getFechaInicio(), request.getFechaFin());
+        }
+
+        if (DetallePlanillaService.TIPO_CTS.equalsIgnoreCase(request.getTipo())) {
+            calculadoraCts.validarRegimen(empresa.getRegimenLaboral());
+            calculadoraCts.validarSemestre(request.getFechaInicio(), request.getFechaFin());
         }
 
         PeriodoPlanilla periodo = new PeriodoPlanilla();
