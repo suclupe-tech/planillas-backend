@@ -40,6 +40,10 @@ public class ConceptoPlanilla {
     @Column(name = "afecta_essalud", nullable = false)
     private Boolean afectaEssalud = false;
 
+    /** Remuneración variable: su promedio entra a CTS, gratificación, vacaciones e indemnizaciones. */
+    @Column(name = "es_variable", nullable = false)
+    private Boolean esVariable = false;
+
     @Column(name = "estado", nullable = false, length = 20)
     private String estado = "ACTIVO";
 

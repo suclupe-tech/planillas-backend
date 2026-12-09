@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.MonthDay;
 import java.time.Period;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Component;
 
@@ -20,7 +21,7 @@ import com.planillapro.backend.shared.exception.BusinessException;
  *
  * Remuneración computable = sueldo + asignación familiar
  *   + 1/6 de la gratificación recibida en el semestre
- *   + promedio de horas extra (si se pagaron en 3 o más meses del semestre: suma ÷ 6).
+ *   + promedio de remuneraciones variables (cada concepto pagado en 3 o más meses del semestre: suma ÷ 6).
  *
  * Monto = RC ÷ 12 × meses + RC ÷ 360 × días.
  * - PEQUENA_EMPRESA: la mitad (15 remuneraciones diarias por año).
@@ -40,7 +41,6 @@ public class CalculadoraCts {
     private static final BigDecimal DOCE = new BigDecimal("12");
     private static final BigDecimal TRESCIENTOS_SESENTA = new BigDecimal("360");
     private static final BigDecimal MEDIA = new BigDecimal("0.5");
-    private static final int MESES_MINIMOS_VARIABLE = 3;
 
     private static final MonthDay INICIO_NOVIEMBRE = MonthDay.of(11, 1);
     private static final MonthDay FIN_ABRIL = MonthDay.of(4, 30);
@@ -49,7 +49,7 @@ public class CalculadoraCts {
 
     /**
      * @param gratificacionSemestre gratificación pagada dentro del semestre (julio o diciembre); 0 si no hubo
-     * @param horasExtraPorMes      monto de horas extra de cada planilla mensual del semestre
+     * @param variablesPorMes       concepto variable → monto de cada planilla mensual del semestre
      */
     public record Datos(
             String regimenLaboral,
@@ -59,7 +59,7 @@ public class CalculadoraCts {
             LocalDate inicioSemestre,
             LocalDate finSemestre,
             BigDecimal gratificacionSemestre,
-            List<BigDecimal> horasExtraPorMes
+            Map<String, List<BigDecimal>> variablesPorMes
     ) {
     }
 
@@ -70,7 +70,7 @@ public class CalculadoraCts {
             BigDecimal sueldo,
             BigDecimal asignacionFamiliar,
             BigDecimal sextoGratificacion,
-            BigDecimal promedioHorasExtra,
+            BigDecimal promedioVariables,
             BigDecimal remuneracionComputable,
             int meses,
             int dias,
@@ -87,8 +87,8 @@ public class CalculadoraCts {
             if (sextoGratificacion.signum() > 0) {
                 base.append(" + 1/6 grati ").append(m(sextoGratificacion));
             }
-            if (promedioHorasExtra.signum() > 0) {
-                base.append(" + prom. HE ").append(m(promedioHorasExtra));
+            if (promedioVariables.signum() > 0) {
+                base.append(" + prom. variables ").append(m(promedioVariables));
             }
             return base
                     + "\nRem. computable " + m(remuneracionComputable)
@@ -138,15 +138,7 @@ public class CalculadoraCts {
         BigDecimal grati = datos.gratificacionSemestre() == null ? BigDecimal.ZERO : datos.gratificacionSemestre();
         BigDecimal sextoGrati = grati.divide(SEIS, 2, RoundingMode.HALF_UP);
 
-        BigDecimal promedioHe = BigDecimal.ZERO;
-        List<BigDecimal> horasExtra = datos.horasExtraPorMes() == null ? List.of() : datos.horasExtraPorMes();
-        long mesesConHe = horasExtra.stream().filter(h -> h != null && h.signum() > 0).count();
-        if (mesesConHe >= MESES_MINIMOS_VARIABLE) {
-            promedioHe = horasExtra.stream()
-                    .filter(h -> h != null && h.signum() > 0)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add)
-                    .divide(SEIS, 2, RoundingMode.HALF_UP);
-        }
+        BigDecimal promedioHe = RemuneracionVariable.promedio(datos.variablesPorMes()).total();
 
         BigDecimal rc = datos.sueldoBase().add(asignacion).add(sextoGrati).add(promedioHe);
 

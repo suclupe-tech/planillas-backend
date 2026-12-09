@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.Period;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.springframework.stereotype.Component;
@@ -70,7 +71,9 @@ public class CalculadoraLiquidacion {
 
     /**
      * @param gratificacionSemestreCts gratificación ya pagada dentro del semestre CTS en curso
-     * @param horasExtraPorMesCts      horas extra pagadas en cada mes del semestre CTS en curso
+     * @param variablesPorMesCts       remuneraciones variables de cada mes del semestre CTS en curso
+     * @param variablesPorMesGrati     remuneraciones variables de cada mes del semestre de gratificación
+     * @param promedioVariables        promedio de variables de los 6 meses anteriores al cese (vacaciones)
      */
     public record Datos(
             String regimenLaboral,
@@ -81,7 +84,9 @@ public class CalculadoraLiquidacion {
             LocalDate fechaCese,
             BigDecimal diasVacacionesNoGozadas,
             BigDecimal gratificacionSemestreCts,
-            List<BigDecimal> horasExtraPorMesCts
+            Map<String, List<BigDecimal>> variablesPorMesCts,
+            Map<String, List<BigDecimal>> variablesPorMesGrati,
+            RemuneracionVariable.Promedio promedioVariables
     ) {
     }
 
@@ -90,14 +95,18 @@ public class CalculadoraLiquidacion {
         boolean micro = "MICRO_EMPRESA".equals(d.regimenLaboral());
 
         BigDecimal asignacion = calculadoraPlanilla.asignacionFamiliar(d.regimenLaboral(), d.tieneAsignacionFamiliar(), p);
-        BigDecimal rb = d.sueldoBase().add(asignacion);
+        // Vacaciones: sueldo + asignación + promedio de variables de los 6 meses anteriores al cese.
+        RemuneracionVariable.Promedio variables = d.promedioVariables() == null
+                ? RemuneracionVariable.Promedio.CERO : d.promedioVariables();
+        BigDecimal rb = d.sueldoBase().add(asignacion).add(variables.total());
+        String incluye = variables.total().signum() > 0 ? " (incl. prom. " + variables.detalle() + ")" : "";
 
         // CTS trunca
         if (!micro) {
             CalculadoraCts.Resultado cts = calculadoraCts.calcular(
                     new CalculadoraCts.Datos(d.regimenLaboral(), d.sueldoBase(), d.tieneAsignacionFamiliar(),
                             d.fechaIngreso(), inicioSemestreCts(d.fechaCese()), d.fechaCese(),
-                            d.gratificacionSemestreCts(), d.horasExtraPorMesCts()),
+                            d.gratificacionSemestreCts(), d.variablesPorMesCts()),
                     new CalculadoraCts.Parametros(p.rmv(), p.asignacionFamiliarPorcentaje()));
             if (cts != null && cts.monto().signum() > 0) {
                 lineas.add(new LineaCalculo(CTS_TRUNCA, cts.monto(), cts.descripcion()));
@@ -112,13 +121,17 @@ public class CalculadoraLiquidacion {
             int meses = calculadoraGratificacion.mesesComputables(d.fechaIngreso(), inicioGrati, d.fechaCese());
             List<LineaCalculo> grati = calculadoraGratificacion.calcular(
                     new CalculadoraGratificacion.DatosGratificacion(d.regimenLaboral(), d.sueldoBase(),
-                            d.tieneAsignacionFamiliar(), d.fechaIngreso(), inicioGrati, d.fechaCese()),
+                            d.tieneAsignacionFamiliar(), d.fechaIngreso(), inicioGrati, d.fechaCese(),
+                            d.variablesPorMesGrati()),
                     new CalculadoraGratificacion.ParametrosGratificacion(p.rmv(), p.asignacionFamiliarPorcentaje(),
                             bonificacionPorcentaje));
             for (LineaCalculo l : grati) {
                 if (CalculadoraGratificacion.GRATIFICACION.equals(l.conceptoCodigo())) {
+                    String incluyeGrati = l.observacion() != null && l.observacion().contains("incluye prom. ")
+                            ? " · " + l.observacion().split("\n")[0].replaceFirst("^Rem\\. computable ", "rem. ")
+                            : "";
                     lineas.add(new LineaCalculo(GRATIFICACION_TRUNCA, l.monto(),
-                            meses + (meses == 1 ? " mes completo" : " meses completos") + " del semestre"));
+                            meses + (meses == 1 ? " mes completo" : " meses completos") + " del semestre" + incluyeGrati));
                 } else {
                     lineas.add(l);
                 }
@@ -145,7 +158,7 @@ public class CalculadoraLiquidacion {
             if (monto.signum() > 0) {
                 lineas.add(new LineaCalculo(VACACIONES_TRUNCAS, monto,
                         "Récord " + meses + (meses == 1 ? " mes " : " meses ") + dias + (dias == 1 ? " día" : " días")
-                                + " · rem. " + m(rb) + (quinceDias ? " · 15 días por año" : "")));
+                                + " · rem. " + m(rb) + incluye + (quinceDias ? " · 15 días por año" : "")));
                 baseVacaciones = baseVacaciones.add(monto);
             }
         }
@@ -155,7 +168,7 @@ public class CalculadoraLiquidacion {
         if (diasPendientes.signum() > 0) {
             BigDecimal monto = rb.multiply(diasPendientes).divide(TREINTA, 2, RoundingMode.HALF_UP);
             lineas.add(new LineaCalculo(VACACIONES_NO_GOZADAS, monto,
-                    diasPendientes.stripTrailingZeros().toPlainString() + " días · rem. " + m(rb) + " ÷ 30"));
+                    diasPendientes.stripTrailingZeros().toPlainString() + " días · rem. " + m(rb) + incluye + " ÷ 30"));
             baseVacaciones = baseVacaciones.add(monto);
         }
 

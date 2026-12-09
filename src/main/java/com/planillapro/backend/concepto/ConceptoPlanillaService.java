@@ -64,6 +64,7 @@ public class ConceptoPlanillaService {
         response.setEsRemunerativo(concepto.getEsRemunerativo());
         response.setAfectaAfpOnp(concepto.getAfectaAfpOnp());
         response.setAfectaEssalud(concepto.getAfectaEssalud());
+        response.setEsVariable(concepto.getEsVariable());
 
         response.setEstado(concepto.getEstado());
 

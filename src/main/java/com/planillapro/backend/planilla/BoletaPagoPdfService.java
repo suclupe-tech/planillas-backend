@@ -458,6 +458,7 @@ public class BoletaPagoPdfService {
                 || (("CTS".equals(linea.getConceptoCodigo()) || "CTS_TRUNCA".equals(linea.getConceptoCodigo()))
                         && obs.startsWith("Sueldo "))
                 || ("GRATIFICACION_TRUNCA".equals(linea.getConceptoCodigo()) && obs.contains(" del semestre"))
+                || ("GRATIFICACION".equals(linea.getConceptoCodigo()) && obs.contains("incluye prom. "))
                 || ("VACACIONES_TRUNCAS".equals(linea.getConceptoCodigo()) && obs.startsWith("Récord "))
                 || ("VACACIONES_NO_GOZADAS".equals(linea.getConceptoCodigo()) && obs.contains(" días · "))
                 || ("REMUNERACION_VACACIONAL".equals(linea.getConceptoCodigo()) && obs.contains(" de vacaciones ("))
