@@ -23,6 +23,7 @@ public class ConceptoPlanillaResponseDTO {
     private Boolean afectaEssalud;
 
     private Boolean esVariable;
+    private Boolean afectaQuinta;
 
     /** null = concepto del sistema. */
     private Long empresaId;

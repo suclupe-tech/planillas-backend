@@ -43,6 +43,7 @@ import com.planillapro.backend.planilla.calculo.IndemnizacionDespido;
 import com.planillapro.backend.planilla.calculo.IndemnizacionVacacional;
 import com.planillapro.backend.planilla.calculo.LineaCalculo;
 import com.planillapro.backend.planilla.calculo.RemuneracionVariable;
+import com.planillapro.backend.planilla.calculo.RentaQuinta;
 import com.planillapro.backend.planilla.calculo.ParametrosCalculo;
 import com.planillapro.backend.security.AuthenticatedUserService;
 import com.planillapro.backend.shared.exception.AccessDeniedAppException;
@@ -651,11 +652,35 @@ public class DetallePlanillaService {
             }
         }
 
+        // Retención final de quinta: impuesto sobre lo percibido en el año (sin proyectar) menos lo retenido.
+        Set<String> codigosLiquidacion = new HashSet<>(CalculadoraLiquidacion.CONCEPTOS_AUTOMATICOS);
+        codigosLiquidacion.add(RentaQuinta.CODIGO);
+        Map<String, ConceptoPlanilla> conceptosLiquidacion = buscarConceptos(codigosLiquidacion);
         List<DetallePlanilla> detalles = detallePlanillaRepository
                 .findByPeriodoPlanillaIdAndTrabajadorId(periodo.getId(), trabajador.getId());
-        guardarLineas(periodo, trabajador, detalles, lineas,
-                buscarConceptos(CalculadoraLiquidacion.CONCEPTOS_AUTOMATICOS),
-                CalculadoraLiquidacion.CONCEPTOS_AUTOMATICOS);
+        BigDecimal percibidoAnio = sumarAfectoQuinta(lineas, conceptosLiquidacion)
+                .add(afectoQuinta(detalles.stream()
+                        .filter(d -> !codigosLiquidacion.contains(d.getConceptoPlanilla().getCodigo()))
+                        .toList()));
+        BigDecimal retenido = BigDecimal.ZERO;
+        for (PeriodoPlanilla p : periodosEmpresa) {
+            boolean mensual = "MENSUAL".equalsIgnoreCase(p.getTipo()) && !p.getFechaInicio().isAfter(cese);
+            boolean grati = TIPO_GRATIFICACION.equalsIgnoreCase(p.getTipo()) && p.getFechaFin().isBefore(cese);
+            if (p.getFechaFin().getYear() != cese.getYear() || !(mensual || grati)) {
+                continue;
+            }
+            List<DetallePlanilla> det = detallePlanillaRepository
+                    .findByPeriodoPlanillaIdAndTrabajadorId(p.getId(), trabajador.getId());
+            percibidoAnio = percibidoAnio.add(afectoQuinta(det));
+            retenido = retenido.add(montoCodigo(det, RentaQuinta.CODIGO));
+        }
+        LineaCalculo quinta = RentaQuinta.calcularCese(percibidoAnio,
+                parametroLegalService.obtenerValor(ParametroLegalService.UIT, cese), retenido);
+        if (quinta != null) {
+            lineas.add(quinta);
+        }
+
+        guardarLineas(periodo, trabajador, detalles, lineas, conceptosLiquidacion, codigosLiquidacion);
 
         auditoriaPlanillaService.registrar(
                 periodo.getEmpresa(),
@@ -1004,6 +1029,18 @@ public class DetallePlanillaService {
             }
             lineas.addAll(calculadoraPlanilla.calcular(datos, parametros));
 
+            // 4. Retención de renta de quinta categoría sobre todo lo afecto del mes.
+            BigDecimal afectoMes = sumarIngresosManuales(detalles, ConceptoPlanilla::getAfectaQuinta)
+                    .add(sumarAfectoQuinta(lineas, conceptos));
+            BigDecimal ordinarioMes = sueldo.add(sueldoVacaciones).add(lineas.stream()
+                    .filter(l -> CalculadoraPlanilla.ASIGNACION_FAMILIAR.equals(l.conceptoCodigo()))
+                    .map(LineaCalculo::monto).reduce(BigDecimal.ZERO, BigDecimal::add));
+            LineaCalculo quinta = rentaQuinta(periodo, trabajador, periodosEmpresa, remuneracionMensual,
+                    ordinarioMes.min(afectoMes), afectoMes.subtract(ordinarioMes).max(BigDecimal.ZERO));
+            if (quinta != null) {
+                lineas.add(quinta);
+            }
+
             guardarLineas(periodo, trabajador, detalles, lineas, conceptos, CODIGOS_AUTOMATICOS_MENSUAL);
         }
 
@@ -1142,7 +1179,105 @@ public class DetallePlanillaService {
         codigos.add(SUELDO_BASICO);
         codigos.add(REMUNERACION_VACACIONAL);
         codigos.add(IndemnizacionVacacional.CODIGO);
+        codigos.add(RentaQuinta.CODIGO);
         CODIGOS_AUTOMATICOS_MENSUAL = Set.copyOf(codigos);
+    }
+
+    private static BigDecimal sumarAfectoQuinta(List<LineaCalculo> lineas, Map<String, ConceptoPlanilla> conceptos) {
+        return lineas.stream()
+                .filter(l -> {
+                    ConceptoPlanilla c = conceptos.get(l.conceptoCodigo());
+                    return "INGRESO".equals(c.getTipo()) && Boolean.TRUE.equals(c.getAfectaQuinta());
+                })
+                .map(LineaCalculo::monto)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static BigDecimal afectoQuinta(List<DetallePlanilla> detalles) {
+        return detalles.stream()
+                .filter(d -> "INGRESO".equals(d.getTipo()))
+                .filter(d -> Boolean.TRUE.equals(d.getConceptoPlanilla().getAfectaQuinta()))
+                .map(DetallePlanilla::getMonto)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static BigDecimal montoCodigo(List<DetallePlanilla> detalles, String codigo) {
+        return detalles.stream()
+                .filter(d -> codigo.equals(d.getConceptoPlanilla().getCodigo()))
+                .map(DetallePlanilla::getMonto)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /**
+     * Retención de quinta del mes. Usa las planillas mensuales anteriores del mismo año (lo percibido
+     * y lo retenido) y las gratificaciones: pagadas (planilla de gratificación de julio o diciembre ya
+     * en su mes de pago) o proyectadas. La bonificación extraordinaria se trata como extraordinaria
+     * en su mes de pago, por eso no se proyecta.
+     */
+    private LineaCalculo rentaQuinta(PeriodoPlanilla periodo, Trabajador trabajador,
+                                     List<PeriodoPlanilla> periodosEmpresa, BigDecimal remuneracionFija,
+                                     BigDecimal ordinarioMes, BigDecimal extraordinarioMes) {
+        LocalDate fin = periodo.getFechaFin();
+        int anio = fin.getYear();
+        int mes = fin.getMonthValue();
+        BigDecimal percibido = BigDecimal.ZERO;
+        BigDecimal extraordinario = extraordinarioMes;
+        Map<Integer, BigDecimal> retenciones = new java.util.HashMap<>();
+
+        for (PeriodoPlanilla p : periodosEmpresa) {
+            if (!"MENSUAL".equalsIgnoreCase(p.getTipo()) || p.getFechaFin().getYear() != anio
+                    || !p.getFechaFin().isBefore(periodo.getFechaInicio())) {
+                continue;
+            }
+            List<DetallePlanilla> det = detallePlanillaRepository
+                    .findByPeriodoPlanillaIdAndTrabajadorId(p.getId(), trabajador.getId());
+            percibido = percibido.add(afectoQuinta(det));
+            retenciones.merge(p.getFechaFin().getMonthValue(), montoCodigo(det, RentaQuinta.CODIGO), BigDecimal::add);
+        }
+
+        String regimen = periodo.getEmpresa().getRegimenLaboral();
+        BigDecimal pendientes = BigDecimal.ZERO;
+        for (int mesFinSemestre : new int[]{6, 12}) {
+            int mesPago = mesFinSemestre == 6 ? 7 : 12;
+            Optional<PeriodoPlanilla> grati = periodosEmpresa.stream()
+                    .filter(p -> TIPO_GRATIFICACION.equalsIgnoreCase(p.getTipo()))
+                    .filter(p -> p.getFechaFin().getYear() == anio && p.getFechaFin().getMonthValue() == mesFinSemestre)
+                    .findFirst();
+            if (grati.isPresent() && mesPago <= mes) {
+                List<DetallePlanilla> det = detallePlanillaRepository
+                        .findByPeriodoPlanillaIdAndTrabajadorId(grati.get().getId(), trabajador.getId());
+                BigDecimal afecto = afectoQuinta(det);
+                if (mesPago == mes) {
+                    BigDecimal bono = montoCodigo(det, CalculadoraGratificacion.BONIFICACION_EXTRAORDINARIA);
+                    extraordinario = extraordinario.add(bono);
+                    afecto = afecto.subtract(bono);
+                }
+                percibido = percibido.add(afecto);
+            } else if (!"MICRO_EMPRESA".equals(regimen)) {
+                int meses = mesesEnSemestre(trabajador.getFechaIngreso(), anio, mesFinSemestre);
+                BigDecimal monto = remuneracionFija.multiply(BigDecimal.valueOf(meses))
+                        .divide(BigDecimal.valueOf("PEQUENA_EMPRESA".equals(regimen) ? 12 : 6), 2,
+                                java.math.RoundingMode.HALF_UP);
+                pendientes = pendientes.add(monto);
+            }
+        }
+
+        return RentaQuinta.calcular(new RentaQuinta.Datos(mes,
+                parametroLegalService.obtenerValor(ParametroLegalService.UIT, fin),
+                remuneracionFija, ordinarioMes, extraordinario, percibido, pendientes, retenciones));
+    }
+
+    /** Meses completos del semestre (que termina en mesFin) desde el ingreso: 0 a 6. */
+    static int mesesEnSemestre(LocalDate ingreso, int anio, int mesFin) {
+        LocalDate inicio = LocalDate.of(anio, mesFin - 5, 1);
+        if (!ingreso.isAfter(inicio)) {
+            return 6;
+        }
+        if (ingreso.getYear() != anio) {
+            return 0;
+        }
+        int meses = mesFin - ingreso.getMonthValue() + (ingreso.getDayOfMonth() == 1 ? 1 : 0);
+        return Math.max(0, Math.min(6, meses));
     }
 
     private static BigDecimal afecto(Boolean afecta, BigDecimal monto) {
