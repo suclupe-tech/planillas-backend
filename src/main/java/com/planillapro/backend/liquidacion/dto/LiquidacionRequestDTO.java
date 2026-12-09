@@ -20,10 +20,13 @@ public class LiquidacionRequestDTO {
 
     @NotBlank(message = "El motivo de cese es obligatorio")
     @Pattern(
-            regexp = "RENUNCIA|TERMINO_CONTRATO|MUTUO_DISENSO|DESPIDO|JUBILACION|FALLECIMIENTO|OTRO",
+            regexp = "RENUNCIA|TERMINO_CONTRATO|MUTUO_DISENSO|DESPIDO|DESPIDO_ARBITRARIO|JUBILACION|FALLECIMIENTO|OTRO",
             message = "Motivo de cese no válido"
     )
     private String motivoCese;
+
+    /** Fin del contrato a plazo fijo. Obligatorio en despido arbitrario de un contrato a plazo fijo. */
+    private LocalDate fechaFinContrato;
 
     /**
      * Días de vacaciones ya ganados (años completos) y no tomados.

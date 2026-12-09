@@ -461,7 +461,8 @@ public class BoletaPagoPdfService {
                 || ("VACACIONES_TRUNCAS".equals(linea.getConceptoCodigo()) && obs.startsWith("Récord "))
                 || ("VACACIONES_NO_GOZADAS".equals(linea.getConceptoCodigo()) && obs.contains(" días · "))
                 || ("REMUNERACION_VACACIONAL".equals(linea.getConceptoCodigo()) && obs.contains(" de vacaciones ("))
-                || ("INDEMNIZACION_VACACIONAL".equals(linea.getConceptoCodigo()) && obs.contains(" ÷ 30 × "));
+                || ("INDEMNIZACION_VACACIONAL".equals(linea.getConceptoCodigo()) && obs.contains(" ÷ 30 × "))
+                || ("INDEMNIZACION_DESPIDO".equals(linea.getConceptoCodigo()) && obs.contains("\nrem. "));
         return mostrar ? List.of(obs.split("\n")) : List.of();
     }
 

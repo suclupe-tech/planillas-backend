@@ -39,6 +39,7 @@ import com.planillapro.backend.planilla.calculo.CalculadoraGratificacion;
 import com.planillapro.backend.planilla.calculo.CalculadoraHorasExtra;
 import com.planillapro.backend.planilla.calculo.CalculadoraPlanilla;
 import com.planillapro.backend.planilla.calculo.DatosTrabajadorCalculo;
+import com.planillapro.backend.planilla.calculo.IndemnizacionDespido;
 import com.planillapro.backend.planilla.calculo.IndemnizacionVacacional;
 import com.planillapro.backend.planilla.calculo.LineaCalculo;
 import com.planillapro.backend.planilla.calculo.ParametrosCalculo;
@@ -599,6 +600,8 @@ public class DetallePlanillaService {
         );
 
         // Indemnización vacacional: años vencidos hasta el cese que no se pagaron en una planilla mensual.
+        // Cuenta como pagada si está en una planilla cerrada o de un mes anterior al del cese
+        // (la planilla del mes del cese ya no la incluye al regenerarse).
         List<SaldoVacaciones.Vencimiento> sinPagar = SaldoVacaciones.vencimientos(regimenLaboral,
                         trabajador.getFechaIngreso(), cese,
                         vacacionRepository.findByTrabajadorIdOrderByFechaInicioAsc(trabajador.getId()))
@@ -606,15 +609,29 @@ public class DetallePlanillaService {
                 .filter(v -> periodosEmpresa.stream()
                         .filter(p -> "MENSUAL".equalsIgnoreCase(p.getTipo()))
                         .filter(p -> dentroDe(v.fechaVencimiento(), p))
+                        .filter(p -> "CERRADO".equalsIgnoreCase(p.getEstado())
+                                || p.getFechaFin().isBefore(cese.withDayOfMonth(1)))
                         .noneMatch(p -> montoConcepto(p, trabajador, IndemnizacionVacacional.CODIGO).signum() > 0))
                 .toList();
         ParametrosCalculo parametrosCese = obtenerParametros(trabajador, cese);
         LineaCalculo indemnizacion = IndemnizacionVacacional.linea(sinPagar, trabajador.getSueldoBase().add(
                 calculadoraPlanilla.asignacionFamiliar(regimenLaboral,
                         Boolean.TRUE.equals(trabajador.getTieneAsignacionFamiliar()), parametrosCese)));
+        lineas = new java.util.ArrayList<>(lineas);
         if (indemnizacion != null) {
-            lineas = new java.util.ArrayList<>(lineas);
             lineas.add(indemnizacion);
+        }
+
+        // Indemnización por despido arbitrario (no paga aportes).
+        LineaCalculo despido = null;
+        if (DESPIDO_ARBITRARIO.equals(liquidacion.getMotivoCese())) {
+            despido = IndemnizacionDespido.calcular(regimenLaboral, PLAZO_FIJO.equals(trabajador.getTipoContrato()),
+                    trabajador.getSueldoBase().add(calculadoraPlanilla.asignacionFamiliar(regimenLaboral,
+                            Boolean.TRUE.equals(trabajador.getTieneAsignacionFamiliar()), parametrosCese)),
+                    trabajador.getFechaIngreso(), cese, liquidacion.getFechaFinContrato());
+            if (despido != null) {
+                lineas.add(despido);
+            }
         }
 
         List<DetallePlanilla> detalles = detallePlanillaRepository
@@ -631,6 +648,8 @@ public class DetallePlanillaService {
                 "GENERAR_PLANILLA",
                 "Se calculó la liquidación por cese (" + liquidacion.getMotivoCese() + ", " + cese + ")."
                         + (gratificacion.signum() == 0 ? " Sin gratificación registrada en el semestre CTS." : "")
+                        + (DESPIDO_ARBITRARIO.equals(liquidacion.getMotivoCese()) && despido == null
+                                ? " Sin indemnización por despido: cesó dentro del periodo de prueba (3 meses)." : "")
         );
 
         return calcularResumenPeriodo(periodo.getId());
@@ -945,8 +964,8 @@ public class DetallePlanillaService {
                         descripcionHorasExtra(horasExtra, parametrosHorasExtra)));
             }
             // 3. Indemnización vacacional de los años que vencieron en este mes (no paga aportes).
-            //    Si el trabajador ya cesó, la paga la liquidación.
-            if (trabajador.getFechaCese() == null) {
+            //    Si cesa dentro de este mes o antes, la paga la liquidación.
+            if (trabajador.getFechaCese() == null || trabajador.getFechaCese().isAfter(periodo.getFechaFin())) {
                 LineaCalculo indemnizacion = IndemnizacionVacacional.linea(
                         vencimientosEn(periodo, trabajador, regimenLaboral), remuneracionMensual);
                 if (indemnizacion != null) {
@@ -1002,6 +1021,8 @@ public class DetallePlanillaService {
                 .divide(BigDecimal.valueOf(DIAS_MES), 2, java.math.RoundingMode.HALF_UP);
     }
 
+    public static final String DESPIDO_ARBITRARIO = "DESPIDO_ARBITRARIO";
+    public static final String PLAZO_FIJO = "PLAZO_FIJO";
     private static final int DIAS_MES = 30;
     private static final String SUELDO_BASICO = "SUELDO_BASICO";
     private static final String REMUNERACION_VACACIONAL = "REMUNERACION_VACACIONAL";
