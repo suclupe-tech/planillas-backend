@@ -1,53 +1,179 @@
 package com.planillapro.backend.concepto;
 
-import com.planillapro.backend.concepto.dto.ConceptoPlanillaResponseDTO;
-import com.planillapro.backend.shared.exception.ResourceNotFoundException;
-import org.springframework.stereotype.Service;
-
+import java.text.Normalizer;
 import java.util.List;
+import java.util.Locale;
 
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.planillapro.backend.concepto.dto.ConceptoPlanillaRequestDTO;
+import com.planillapro.backend.concepto.dto.ConceptoPlanillaResponseDTO;
+import com.planillapro.backend.security.AuthenticatedUserService;
+import com.planillapro.backend.shared.exception.BusinessException;
+import com.planillapro.backend.shared.exception.ResourceNotFoundException;
+
+/**
+ * Conceptos de planilla.
+ *
+ * - Los del sistema (empresa_id null) son comunes a todas las empresas y no se editan:
+ *   el cálculo de la planilla depende de ellos.
+ * - Cada empresa puede crear sus propios ingresos y descuentos (bonos, adelantos, etc.).
+ *   Solo los ve esa empresa.
+ */
 @Service
 public class ConceptoPlanillaService {
 
+    private static final int MAX_CODIGO = 50;
+
+    /** Conceptos del sistema que se registran a mano; el resto los calcula la planilla. */
+    private static final java.util.Set<String> SISTEMA_MANUALES =
+            java.util.Set.of("BONIFICACION", "COMISION", "DESCUENTO_TARDANZA", "ADELANTO");
+
     private final ConceptoPlanillaRepository conceptoPlanillaRepository;
+    private final AuthenticatedUserService authenticatedUserService;
 
-    public ConceptoPlanillaService(ConceptoPlanillaRepository conceptoPlanillaRepository) {
+    public ConceptoPlanillaService(
+            ConceptoPlanillaRepository conceptoPlanillaRepository,
+            AuthenticatedUserService authenticatedUserService
+    ) {
         this.conceptoPlanillaRepository = conceptoPlanillaRepository;
+        this.authenticatedUserService = authenticatedUserService;
     }
 
+    /** Conceptos del sistema. */
     public List<ConceptoPlanillaResponseDTO> listar() {
-        return conceptoPlanillaRepository.findAll()
-                .stream()
-                .map(this::convertirAResponse)
-                .toList();
+        return conceptoPlanillaRepository.findByEmpresaIdIsNull().stream().map(this::convertirAResponse).toList();
     }
 
+    /** Conceptos del sistema activos. */
     public List<ConceptoPlanillaResponseDTO> listarActivos() {
-        return conceptoPlanillaRepository.findByEstado("ACTIVO")
-                .stream()
-                .map(this::convertirAResponse)
-                .toList();
+        return conceptoPlanillaRepository.findByEmpresaIdIsNullAndEstado("ACTIVO").stream()
+                .map(this::convertirAResponse).toList();
     }
 
+    /** Conceptos del sistema de un tipo. */
     public List<ConceptoPlanillaResponseDTO> listarPorTipo(String tipo) {
-        return conceptoPlanillaRepository.findByTipo(tipo)
-                .stream()
-                .map(this::convertirAResponse)
-                .toList();
+        return conceptoPlanillaRepository.findByEmpresaIdIsNullAndTipo(tipo).stream()
+                .map(this::convertirAResponse).toList();
+    }
+
+    /** Conceptos del sistema (activos) + los propios de la empresa (también inactivos, para reactivarlos). */
+    public List<ConceptoPlanillaResponseDTO> listarPorEmpresa(Long empresaId) {
+        authenticatedUserService.validarAccesoEmpresa(empresaId);
+        return conceptoPlanillaRepository.findByEmpresaIdIsNullOrEmpresaIdOrderByIdAsc(empresaId).stream()
+                .filter(c -> c.getEmpresaId() != null || "ACTIVO".equals(c.getEstado()))
+                .map(this::convertirAResponse).toList();
     }
 
     public ConceptoPlanillaResponseDTO buscarPorId(Long id) {
-        ConceptoPlanilla concepto = conceptoPlanillaRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Concepto de planilla no encontrado"));
-
-        return convertirAResponse(concepto);
+        return convertirAResponse(obtener(id));
     }
 
     public ConceptoPlanillaResponseDTO buscarPorCodigo(String codigo) {
         ConceptoPlanilla concepto = conceptoPlanillaRepository.findByCodigo(codigo)
                 .orElseThrow(() -> new ResourceNotFoundException("Concepto de planilla no encontrado"));
-
+        validarVisible(concepto);
         return convertirAResponse(concepto);
+    }
+
+    @Transactional
+    public ConceptoPlanillaResponseDTO crear(Long empresaId, ConceptoPlanillaRequestDTO request) {
+        authenticatedUserService.validarAccesoEmpresa(empresaId);
+        String nombre = request.getNombre().trim();
+        validarNombreLibre(empresaId, nombre, null);
+
+        ConceptoPlanilla concepto = new ConceptoPlanilla();
+        concepto.setEmpresaId(empresaId);
+        concepto.setCodigo(generarCodigo(empresaId, nombre));
+        concepto.setTipo(request.getTipo());
+        aplicar(concepto, request, nombre);
+        return convertirAResponse(conceptoPlanillaRepository.save(concepto));
+    }
+
+    @Transactional
+    public ConceptoPlanillaResponseDTO actualizar(Long id, ConceptoPlanillaRequestDTO request) {
+        ConceptoPlanilla concepto = obtenerEditable(id);
+        if (!concepto.getTipo().equals(request.getTipo())) {
+            throw new BusinessException("No se puede cambiar el tipo de un concepto. Crea uno nuevo.");
+        }
+        String nombre = request.getNombre().trim();
+        validarNombreLibre(concepto.getEmpresaId(), nombre, concepto.getId());
+        aplicar(concepto, request, nombre);
+        return convertirAResponse(conceptoPlanillaRepository.save(concepto));
+    }
+
+    /** Un concepto inactivo no se puede agregar a nuevas planillas; lo ya registrado se mantiene. */
+    @Transactional
+    public ConceptoPlanillaResponseDTO cambiarEstado(Long id, boolean activo) {
+        ConceptoPlanilla concepto = obtenerEditable(id);
+        concepto.setEstado(activo ? "ACTIVO" : "INACTIVO");
+        return convertirAResponse(conceptoPlanillaRepository.save(concepto));
+    }
+
+    /** Solo ingresos remunerativos pagan aportes y pueden ser variables; los descuentos nunca. */
+    private static void aplicar(ConceptoPlanilla concepto, ConceptoPlanillaRequestDTO request, String nombre) {
+        boolean ingreso = "INGRESO".equals(request.getTipo());
+        boolean remunerativo = ingreso && Boolean.TRUE.equals(request.getEsRemunerativo());
+        boolean variable = remunerativo && Boolean.TRUE.equals(request.getEsVariable());
+
+        if (ingreso && !remunerativo && Boolean.TRUE.equals(request.getEsVariable())) {
+            throw new BusinessException("Solo un ingreso remunerativo puede ser variable");
+        }
+
+        concepto.setNombre(nombre);
+        concepto.setDescripcion(request.getDescripcion() == null || request.getDescripcion().isBlank()
+                ? null : request.getDescripcion().trim());
+        concepto.setEsRemunerativo(remunerativo);
+        concepto.setAfectaAfpOnp(remunerativo);
+        concepto.setAfectaEssalud(remunerativo);
+        concepto.setEsVariable(variable);
+    }
+
+    private void validarNombreLibre(Long empresaId, String nombre, Long excluirId) {
+        boolean repetido = conceptoPlanillaRepository.findByEmpresaIdIsNullOrEmpresaIdOrderByIdAsc(empresaId).stream()
+                .anyMatch(c -> !c.getId().equals(excluirId) && c.getNombre().trim().equalsIgnoreCase(nombre));
+        if (repetido) {
+            throw new BusinessException("Ya existe un concepto llamado \"" + nombre + "\"");
+        }
+    }
+
+    /** E{empresa}_{NOMBRE}: no choca con los códigos del sistema ni con los de otra empresa. */
+    private String generarCodigo(Long empresaId, String nombre) {
+        String slug = Normalizer.normalize(nombre, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .toUpperCase(Locale.ROOT)
+                .replaceAll("[^A-Z0-9]+", "_")
+                .replaceAll("^_+|_+$", "");
+        String base = "E" + empresaId + "_" + (slug.isEmpty() ? "CONCEPTO" : slug);
+        base = base.length() > MAX_CODIGO - 3 ? base.substring(0, MAX_CODIGO - 3) : base;
+        String codigo = base;
+        for (int i = 2; conceptoPlanillaRepository.existsByCodigo(codigo); i++) {
+            codigo = base + "_" + i;
+        }
+        return codigo;
+    }
+
+    private ConceptoPlanilla obtener(Long id) {
+        ConceptoPlanilla concepto = conceptoPlanillaRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Concepto de planilla no encontrado"));
+        validarVisible(concepto);
+        return concepto;
+    }
+
+    private ConceptoPlanilla obtenerEditable(Long id) {
+        ConceptoPlanilla concepto = obtener(id);
+        if (concepto.getEmpresaId() == null) {
+            throw new BusinessException("Los conceptos del sistema no se pueden modificar");
+        }
+        return concepto;
+    }
+
+    /** Un concepto de otra empresa se comporta como inexistente. */
+    private void validarVisible(ConceptoPlanilla concepto) {
+        if (concepto.getEmpresaId() != null) {
+            authenticatedUserService.validarAccesoEmpresa(concepto.getEmpresaId());
+        }
     }
 
     private ConceptoPlanillaResponseDTO convertirAResponse(ConceptoPlanilla concepto) {
@@ -65,6 +191,9 @@ public class ConceptoPlanillaService {
         response.setAfectaAfpOnp(concepto.getAfectaAfpOnp());
         response.setAfectaEssalud(concepto.getAfectaEssalud());
         response.setEsVariable(concepto.getEsVariable());
+        response.setEmpresaId(concepto.getEmpresaId());
+        response.setEditable(concepto.getEmpresaId() != null);
+        response.setManual(concepto.getEmpresaId() != null || SISTEMA_MANUALES.contains(concepto.getCodigo()));
 
         response.setEstado(concepto.getEstado());
 

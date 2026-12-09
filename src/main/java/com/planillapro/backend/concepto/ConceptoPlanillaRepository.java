@@ -14,4 +14,13 @@ public interface ConceptoPlanillaRepository extends JpaRepository<ConceptoPlanil
     List<ConceptoPlanilla> findByTipo(String tipo);
 
     List<ConceptoPlanilla> findByEstado(String estado);
+
+    List<ConceptoPlanilla> findByEmpresaIdIsNull();
+
+    List<ConceptoPlanilla> findByEmpresaIdIsNullAndEstado(String estado);
+
+    List<ConceptoPlanilla> findByEmpresaIdIsNullAndTipo(String tipo);
+
+    /** Conceptos del sistema + los de la empresa. */
+    List<ConceptoPlanilla> findByEmpresaIdIsNullOrEmpresaIdOrderByIdAsc(Long empresaId);
 }

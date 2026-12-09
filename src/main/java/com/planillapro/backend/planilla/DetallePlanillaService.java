@@ -1210,6 +1210,12 @@ public class DetallePlanillaService {
      * así que un monto puesto a mano se perdería. Mejor avisar.
      */
     private void validarConceptoManual(PeriodoPlanilla periodo, ConceptoPlanilla concepto) {
+        if (concepto.getEmpresaId() != null && !concepto.getEmpresaId().equals(periodo.getEmpresa().getId())) {
+            throw new ResourceNotFoundException("Concepto de planilla no encontrado");
+        }
+        if (!"ACTIVO".equals(concepto.getEstado())) {
+            throw new BusinessException("El concepto \"" + concepto.getNombre() + "\" está inactivo");
+        }
         if ("MENSUAL".equalsIgnoreCase(periodo.getTipo())
                 && CODIGOS_AUTOMATICOS_MENSUAL.contains(concepto.getCodigo())) {
             String detalle = switch (concepto.getCodigo()) {

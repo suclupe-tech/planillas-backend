@@ -24,6 +24,15 @@ public class ConceptoPlanillaResponseDTO {
 
     private Boolean esVariable;
 
+    /** null = concepto del sistema. */
+    private Long empresaId;
+
+    /** Los conceptos del sistema no se editan. */
+    private Boolean editable;
+
+    /** false = lo calcula la planilla automáticamente (no se registra a mano). */
+    private Boolean manual;
+
     private String estado;
 
     private LocalDateTime createdAt;

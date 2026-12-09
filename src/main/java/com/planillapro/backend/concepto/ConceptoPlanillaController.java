@@ -1,7 +1,11 @@
 package com.planillapro.backend.concepto;
 
-import com.planillapro.backend.concepto.dto.ConceptoPlanillaResponseDTO;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import com.planillapro.backend.concepto.dto.ConceptoPlanillaRequestDTO;
+import jakarta.validation.Valid;
+
+import com.planillapro.backend.concepto.dto.ConceptoPlanillaResponseDTO;
 
 import java.util.List;
 
@@ -33,6 +37,33 @@ public class ConceptoPlanillaController {
     @GetMapping("/{id}")
     public ConceptoPlanillaResponseDTO buscarPorId(@PathVariable Long id) {
         return conceptoPlanillaService.buscarPorId(id);
+    }
+
+    @GetMapping("/empresa/{empresaId}")
+    public List<ConceptoPlanillaResponseDTO> listarPorEmpresa(@PathVariable Long empresaId) {
+        return conceptoPlanillaService.listarPorEmpresa(empresaId);
+    }
+
+    @PostMapping("/empresa/{empresaId}")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ConceptoPlanillaResponseDTO crear(
+            @PathVariable Long empresaId,
+            @Valid @RequestBody ConceptoPlanillaRequestDTO request
+    ) {
+        return conceptoPlanillaService.crear(empresaId, request);
+    }
+
+    @PutMapping("/{id}")
+    public ConceptoPlanillaResponseDTO actualizar(
+            @PathVariable Long id,
+            @Valid @RequestBody ConceptoPlanillaRequestDTO request
+    ) {
+        return conceptoPlanillaService.actualizar(id, request);
+    }
+
+    @PatchMapping("/{id}/estado")
+    public ConceptoPlanillaResponseDTO cambiarEstado(@PathVariable Long id, @RequestParam boolean activo) {
+        return conceptoPlanillaService.cambiarEstado(id, activo);
     }
 
     @GetMapping("/codigo/{codigo}")

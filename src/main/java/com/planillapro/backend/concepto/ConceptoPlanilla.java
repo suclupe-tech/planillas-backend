@@ -44,6 +44,10 @@ public class ConceptoPlanilla {
     @Column(name = "es_variable", nullable = false)
     private Boolean esVariable = false;
 
+    /** Empresa dueña del concepto; null = concepto del sistema (común a todas y no editable). */
+    @Column(name = "empresa_id")
+    private Long empresaId;
+
     @Column(name = "estado", nullable = false, length = 20)
     private String estado = "ACTIVO";
 
