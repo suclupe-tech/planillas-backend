@@ -64,6 +64,14 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/conceptos-planilla/**")
                         .hasAnyRole("SUPER_ADMIN", "ADMIN_EMPRESA", "RRHH", "CONTADOR")
 
+                        // Conceptos propios de la empresa (los del sistema no se modifican).
+                        .requestMatchers(HttpMethod.POST, "/api/conceptos-planilla/**")
+                        .hasAnyRole("SUPER_ADMIN", "ADMIN_EMPRESA", "RRHH")
+                        .requestMatchers(HttpMethod.PUT, "/api/conceptos-planilla/**")
+                        .hasAnyRole("SUPER_ADMIN", "ADMIN_EMPRESA", "RRHH")
+                        .requestMatchers(HttpMethod.PATCH, "/api/conceptos-planilla/**")
+                        .hasAnyRole("SUPER_ADMIN", "ADMIN_EMPRESA", "RRHH")
+
                         .requestMatchers(HttpMethod.GET, "/api/periodos-planilla/**")
                         .hasAnyRole("SUPER_ADMIN", "ADMIN_EMPRESA", "RRHH", "CONTADOR")
 
