@@ -24,6 +24,9 @@ public class DetallePlanillaResponseDTO {
     private String conceptoCodigo;
     private String conceptoNombre;
 
+    /** true = registrado a mano (bonos, descuentos); false = calculado por la planilla. */
+    private Boolean conceptoManual;
+
     private String tipo;
     private BigDecimal monto;
 

@@ -161,6 +161,8 @@ public class DetallePlanillaService {
                         + " por el monto " + detalleGuardado.getMonto()
         );
 
+        recalcularTrabajador(periodo, trabajador);
+
         return convertirAResponse(detalleGuardado);
     }
 
@@ -230,6 +232,11 @@ public class DetallePlanillaService {
                         + " al monto " + detalleActualizado.getMonto()
         );
 
+        recalcularTrabajador(nuevoPeriodo, trabajador);
+        if (!nuevoPeriodo.getId().equals(periodoActual.getId())) {
+            recalcularTrabajador(periodoActual, trabajador);
+        }
+
         return convertirAResponse(detalleActualizado);
     }
 
@@ -245,6 +252,9 @@ public class DetallePlanillaService {
         if ("CERRADO".equals(periodo.getEstado())) {
             throw new BusinessException("No se puede eliminar detalles de un periodo cerrado");
         }
+        if (!detalle.getConceptoPlanilla().esManual()) {
+            throw new BusinessException("Este concepto lo calcula la planilla; no se puede quitar a mano");
+        }
 
         auditoriaPlanillaService.registrar(
                 periodo.getEmpresa(),
@@ -257,7 +267,10 @@ public class DetallePlanillaService {
                         + " por el monto " + detalle.getMonto()
         );
 
+        Trabajador trabajador = detalle.getTrabajador();
         detallePlanillaRepository.delete(detalle);
+        detallePlanillaRepository.flush();
+        recalcularTrabajador(periodo, trabajador);
     }
 
     public List<DetallePlanillaResponseDTO> listarPorPeriodo(Long periodoPlanillaId) {
@@ -1216,8 +1229,7 @@ public class DetallePlanillaService {
         if (!"ACTIVO".equals(concepto.getEstado())) {
             throw new BusinessException("El concepto \"" + concepto.getNombre() + "\" está inactivo");
         }
-        if ("MENSUAL".equalsIgnoreCase(periodo.getTipo())
-                && CODIGOS_AUTOMATICOS_MENSUAL.contains(concepto.getCodigo())) {
+        if (!concepto.esManual()) {
             String detalle = switch (concepto.getCodigo()) {
                 case CalculadoraHorasExtra.HORAS_EXTRA -> "Las horas extra se pagan desde el registro de asistencia.";
                 case SUELDO_BASICO -> "El sueldo básico se toma de la ficha del trabajador y los días laborados.";
@@ -1226,6 +1238,26 @@ public class DetallePlanillaService {
                 default -> "Este concepto se calcula automáticamente al generar la planilla.";
             };
             throw new BusinessException(detalle);
+        }
+        // Gratificación, CTS y liquidación no recalculan aportes sobre ingresos manuales.
+        if (!"MENSUAL".equalsIgnoreCase(periodo.getTipo()) && "INGRESO".equals(concepto.getTipo())) {
+            throw new BusinessException("Los ingresos manuales solo se registran en la planilla mensual; aquí solo descuentos");
+        }
+    }
+
+    /**
+     * Tras agregar, cambiar o quitar un concepto manual en una planilla mensual ya calculada,
+     * recalcula AFP/ONP y EsSalud del trabajador para que la boleta quede al día.
+     */
+    private void recalcularTrabajador(PeriodoPlanilla periodo, Trabajador trabajador) {
+        if (!"MENSUAL".equalsIgnoreCase(periodo.getTipo())) {
+            return;
+        }
+        boolean calculada = detallePlanillaRepository
+                .findByPeriodoPlanillaIdAndTrabajadorId(periodo.getId(), trabajador.getId()).stream()
+                .anyMatch(d -> CODIGOS_AUTOMATICOS_MENSUAL.contains(d.getConceptoPlanilla().getCodigo()));
+        if (calculada) {
+            calcularConceptosAutomaticos(periodo, List.of(trabajador));
         }
     }
 
@@ -1362,6 +1394,7 @@ public class DetallePlanillaService {
         response.setConceptoPlanillaId(detalle.getConceptoPlanilla().getId());
         response.setConceptoCodigo(detalle.getConceptoPlanilla().getCodigo());
         response.setConceptoNombre(detalle.getConceptoPlanilla().getNombre());
+        response.setConceptoManual(detalle.getConceptoPlanilla().esManual());
 
         response.setTipo(detalle.getTipo());
         response.setMonto(detalle.getMonto());
