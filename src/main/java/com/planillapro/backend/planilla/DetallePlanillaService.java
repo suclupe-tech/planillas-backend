@@ -42,6 +42,7 @@ import com.planillapro.backend.planilla.calculo.DatosTrabajadorCalculo;
 import com.planillapro.backend.planilla.calculo.IndemnizacionDespido;
 import com.planillapro.backend.planilla.calculo.IndemnizacionVacacional;
 import com.planillapro.backend.planilla.calculo.LineaCalculo;
+import com.planillapro.backend.planilla.calculo.RemuneracionVariable;
 import com.planillapro.backend.planilla.calculo.ParametrosCalculo;
 import com.planillapro.backend.security.AuthenticatedUserService;
 import com.planillapro.backend.shared.exception.AccessDeniedAppException;
@@ -513,9 +514,7 @@ public class DetallePlanillaService {
             BigDecimal gratificacion = gratificaciones.stream()
                     .map(p -> montoConcepto(p, trabajador, CalculadoraGratificacion.GRATIFICACION))
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
-            List<BigDecimal> horasExtraPorMes = mensuales.stream()
-                    .map(p -> montoConcepto(p, trabajador, CalculadoraHorasExtra.HORAS_EXTRA))
-                    .toList();
+            Map<String, List<BigDecimal>> variablesPorMes = variablesPorMes(trabajador, mensuales);
 
             CalculadoraCts.Resultado resultado = calculadoraCts.calcular(
                     new CalculadoraCts.Datos(
@@ -526,7 +525,7 @@ public class DetallePlanillaService {
                             periodo.getFechaInicio(),
                             periodo.getFechaFin(),
                             gratificacion,
-                            horasExtraPorMes
+                            variablesPorMes
                     ),
                     parametros
             );
@@ -577,11 +576,14 @@ public class DetallePlanillaService {
                 .filter(p -> !p.getFechaFin().isBefore(inicioCts) && !p.getFechaFin().isAfter(cese))
                 .map(p -> montoConcepto(p, trabajador, CalculadoraGratificacion.GRATIFICACION))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        List<BigDecimal> horasExtraPorMes = periodosEmpresa.stream()
-                .filter(p -> "MENSUAL".equalsIgnoreCase(p.getTipo()))
-                .filter(p -> !p.getFechaInicio().isBefore(inicioCts) && !p.getFechaInicio().isAfter(cese))
-                .map(p -> montoConcepto(p, trabajador, CalculadoraHorasExtra.HORAS_EXTRA))
-                .toList();
+        // Remuneraciones variables: semestre CTS, semestre de gratificación y 6 meses antes del cese.
+        LocalDate inicioGrati = cese.getMonthValue() <= 6
+                ? LocalDate.of(cese.getYear(), 1, 1) : LocalDate.of(cese.getYear(), 7, 1);
+        Map<String, List<BigDecimal>> variablesCts = variablesPorMes(trabajador,
+                mensualesEntre(periodosEmpresa, inicioCts, cese));
+        Map<String, List<BigDecimal>> variablesGrati = variablesPorMes(trabajador,
+                mensualesEntre(periodosEmpresa, inicioGrati, cese));
+        RemuneracionVariable.Promedio variables = promedioSeisMesesAntes(trabajador, periodosEmpresa, cese);
 
         List<LineaCalculo> lineas = calculadoraLiquidacion.calcular(
                 new CalculadoraLiquidacion.Datos(
@@ -593,7 +595,9 @@ public class DetallePlanillaService {
                         cese,
                         liquidacion.getDiasVacacionesPendientes(),
                         gratificacion,
-                        horasExtraPorMes
+                        variablesCts,
+                        variablesGrati,
+                        variables
                 ),
                 obtenerParametros(trabajador, cese),
                 parametroLegalService.obtenerValor(ParametroLegalService.BONIFICACION_EXTRAORDINARIA_PORCENTAJE, cese)
@@ -614,9 +618,11 @@ public class DetallePlanillaService {
                         .noneMatch(p -> montoConcepto(p, trabajador, IndemnizacionVacacional.CODIGO).signum() > 0))
                 .toList();
         ParametrosCalculo parametrosCese = obtenerParametros(trabajador, cese);
-        LineaCalculo indemnizacion = IndemnizacionVacacional.linea(sinPagar, trabajador.getSueldoBase().add(
-                calculadoraPlanilla.asignacionFamiliar(regimenLaboral,
-                        Boolean.TRUE.equals(trabajador.getTieneAsignacionFamiliar()), parametrosCese)));
+        BigDecimal remuneracionCese = trabajador.getSueldoBase()
+                .add(calculadoraPlanilla.asignacionFamiliar(regimenLaboral,
+                        Boolean.TRUE.equals(trabajador.getTieneAsignacionFamiliar()), parametrosCese))
+                .add(variables.total());
+        LineaCalculo indemnizacion = IndemnizacionVacacional.linea(sinPagar, remuneracionCese);
         lineas = new java.util.ArrayList<>(lineas);
         if (indemnizacion != null) {
             lineas.add(indemnizacion);
@@ -626,9 +632,7 @@ public class DetallePlanillaService {
         LineaCalculo despido = null;
         if (DESPIDO_ARBITRARIO.equals(liquidacion.getMotivoCese())) {
             despido = IndemnizacionDespido.calcular(regimenLaboral, PLAZO_FIJO.equals(trabajador.getTipoContrato()),
-                    trabajador.getSueldoBase().add(calculadoraPlanilla.asignacionFamiliar(regimenLaboral,
-                            Boolean.TRUE.equals(trabajador.getTieneAsignacionFamiliar()), parametrosCese)),
-                    trabajador.getFechaIngreso(), cese, liquidacion.getFechaFinContrato());
+                    remuneracionCese, trabajador.getFechaIngreso(), cese, liquidacion.getFechaFinContrato());
             if (despido != null) {
                 lineas.add(despido);
             }
@@ -711,6 +715,9 @@ public class DetallePlanillaService {
                 .findByEmpresaIdAndEstado(periodo.getEmpresa().getId(), "ACTIVO");
 
         int conGratificacion = 0;
+        List<PeriodoPlanilla> mensualesSemestre = mensualesEntre(
+                periodoPlanillaRepository.findByEmpresaId(periodo.getEmpresa().getId()),
+                periodo.getFechaInicio(), periodo.getFechaFin());
 
         for (Trabajador trabajador : trabajadoresActivos) {
             List<DetallePlanilla> detalles = detallePlanillaRepository
@@ -723,7 +730,8 @@ public class DetallePlanillaService {
                             Boolean.TRUE.equals(trabajador.getTieneAsignacionFamiliar()),
                             trabajador.getFechaIngreso(),
                             periodo.getFechaInicio(),
-                            periodo.getFechaFin()
+                            periodo.getFechaFin(),
+                            variablesPorMes(trabajador, mensualesSemestre)
                     ),
                     parametros
             );
@@ -888,6 +896,7 @@ public class DetallePlanillaService {
         ConceptoPlanilla conceptoSueldo = conceptos.get(SUELDO_BASICO);
         ConceptoPlanilla conceptoVacaciones = conceptos.get(REMUNERACION_VACACIONAL);
         CalculadoraHorasExtra.Parametros parametrosHorasExtra = obtenerParametrosHorasExtra(fecha);
+        List<PeriodoPlanilla> periodosEmpresa = periodoPlanillaRepository.findByEmpresaId(periodo.getEmpresa().getId());
 
         for (Trabajador trabajador : trabajadores) {
             List<DetallePlanilla> detalles = detallePlanillaRepository
@@ -907,12 +916,21 @@ public class DetallePlanillaService {
             List<Vacacion> vacacionesMes = vacacionesEnPeriodo(periodo, trabajador);
             int diasVacaciones = Math.min(dias, diasEnPeriodo(vacacionesMes, periodo, trabajador));
             BigDecimal sueldoDelMes = sueldoProrrateado(trabajador.getSueldoBase(), dias);
-            BigDecimal remuneracionVacacional = sueldoProrrateado(trabajador.getSueldoBase(), diasVacaciones)
-                    .min(sueldoDelMes);
-            if (diasVacaciones == 0) {
-                remuneracionVacacional = BigDecimal.ZERO;
-            }
-            BigDecimal sueldo = sueldoDelMes.subtract(remuneracionVacacional);
+            BigDecimal sueldoVacaciones = diasVacaciones == 0 ? BigDecimal.ZERO
+                    : sueldoProrrateado(trabajador.getSueldoBase(), diasVacaciones).min(sueldoDelMes);
+            BigDecimal sueldo = sueldoDelMes.subtract(sueldoVacaciones);
+
+            // Las vacaciones y la indemnización vacacional incluyen el promedio de variables
+            // de los 6 meses anteriores (solo se consulta si hace falta).
+            List<SaldoVacaciones.Vencimiento> vencimientos =
+                    trabajador.getFechaCese() == null || trabajador.getFechaCese().isAfter(periodo.getFechaFin())
+                            ? vencimientosEn(periodo, trabajador, regimenLaboral) : List.of();
+            RemuneracionVariable.Promedio variables = diasVacaciones > 0 || !vencimientos.isEmpty()
+                    ? promedioSeisMesesAntes(trabajador, periodosEmpresa, periodo.getFechaInicio())
+                    : RemuneracionVariable.Promedio.CERO;
+            BigDecimal remuneracionVacacional = sueldoVacaciones.add(variables.total()
+                    .multiply(BigDecimal.valueOf(diasVacaciones))
+                    .divide(BigDecimal.valueOf(DIAS_MES), 2, java.math.RoundingMode.HALF_UP));
             int diasTrabajo = dias - diasVacaciones;
             String observacionSueldo = null;
 
@@ -957,7 +975,8 @@ public class DetallePlanillaService {
             }
             if (remuneracionVacacional.signum() > 0) {
                 lineas.add(new LineaCalculo(REMUNERACION_VACACIONAL, remuneracionVacacional,
-                        descripcionVacaciones(diasVacaciones, vacacionesMes)));
+                        descripcionVacaciones(diasVacaciones, vacacionesMes)
+                                + (variables.total().signum() > 0 ? "\nincluye prom. " + variables.detalle() : "")));
             }
             if (montoHorasExtra.signum() > 0) {
                 lineas.add(new LineaCalculo(CalculadoraHorasExtra.HORAS_EXTRA, montoHorasExtra,
@@ -965,12 +984,10 @@ public class DetallePlanillaService {
             }
             // 3. Indemnización vacacional de los años que vencieron en este mes (no paga aportes).
             //    Si cesa dentro de este mes o antes, la paga la liquidación.
-            if (trabajador.getFechaCese() == null || trabajador.getFechaCese().isAfter(periodo.getFechaFin())) {
-                LineaCalculo indemnizacion = IndemnizacionVacacional.linea(
-                        vencimientosEn(periodo, trabajador, regimenLaboral), remuneracionMensual);
-                if (indemnizacion != null) {
-                    lineas.add(indemnizacion);
-                }
+            LineaCalculo indemnizacion = IndemnizacionVacacional.linea(vencimientos,
+                    remuneracionMensual.add(variables.total()));
+            if (indemnizacion != null) {
+                lineas.add(indemnizacion);
             }
             lineas.addAll(calculadoraPlanilla.calcular(datos, parametros));
 
@@ -1052,6 +1069,38 @@ public class DetallePlanillaService {
             }
         }
         return total;
+    }
+
+    /** Planillas mensuales que empiezan entre desde y hasta (inclusive). */
+    private static List<PeriodoPlanilla> mensualesEntre(List<PeriodoPlanilla> periodos, LocalDate desde, LocalDate hasta) {
+        return periodos.stream()
+                .filter(p -> "MENSUAL".equalsIgnoreCase(p.getTipo()))
+                .filter(p -> !p.getFechaInicio().isBefore(desde) && !p.getFechaInicio().isAfter(hasta))
+                .toList();
+    }
+
+    /** Remuneraciones variables pagadas en cada planilla: nombre del concepto → monto de cada mes en que se pagó. */
+    private Map<String, List<BigDecimal>> variablesPorMes(Trabajador trabajador, List<PeriodoPlanilla> mensuales) {
+        Map<String, List<BigDecimal>> resultado = new java.util.LinkedHashMap<>();
+        for (PeriodoPlanilla p : mensuales) {
+            Map<String, BigDecimal> mes = new java.util.LinkedHashMap<>();
+            for (DetallePlanilla d : detallePlanillaRepository.findByPeriodoPlanillaIdAndTrabajadorId(p.getId(), trabajador.getId())) {
+                ConceptoPlanilla c = d.getConceptoPlanilla();
+                if (Boolean.TRUE.equals(c.getEsVariable()) && "INGRESO".equals(c.getTipo())) {
+                    mes.merge(c.getNombre(), d.getMonto(), BigDecimal::add);
+                }
+            }
+            mes.forEach((nombre, monto) -> resultado.computeIfAbsent(nombre, k -> new java.util.ArrayList<>()).add(monto));
+        }
+        return resultado;
+    }
+
+    /** Promedio de variables de los 6 meses calendario anteriores al mes de la fecha. */
+    private RemuneracionVariable.Promedio promedioSeisMesesAntes(
+            Trabajador trabajador, List<PeriodoPlanilla> periodosEmpresa, LocalDate fecha) {
+        LocalDate inicioMes = fecha.withDayOfMonth(1);
+        return RemuneracionVariable.promedio(variablesPorMes(trabajador,
+                mensualesEntre(periodosEmpresa, inicioMes.minusMonths(6), inicioMes.minusDays(1))));
     }
 
     /** Años de servicio cuyo plazo para gozar vacaciones venció dentro del periodo. */

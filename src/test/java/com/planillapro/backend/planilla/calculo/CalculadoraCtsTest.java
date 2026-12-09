@@ -29,7 +29,7 @@ class CalculadoraCtsTest {
     private Datos datos(String regimen, String sueldo, boolean hijos, LocalDate ingreso, String grati,
                         List<BigDecimal> horasExtra) {
         return new Datos(regimen, new BigDecimal(sueldo), hijos, ingreso, INICIO, FIN,
-                new BigDecimal(grati), horasExtra);
+                new BigDecimal(grati), java.util.Map.of("Horas extra", horasExtra));
     }
 
     private static List<BigDecimal> montos(String... valores) {
@@ -88,7 +88,7 @@ class CalculadoraCtsTest {
         Resultado r = calculadora.calcular(
                 datos("GENERAL", "2400", false, ANTIGUO, "0", montos("60", "0", "60", "60")), parametros);
 
-        assertThat(r.promedioHorasExtra()).isEqualByComparingTo("30.00");
+        assertThat(r.promedioVariables()).isEqualByComparingTo("30.00");
         assertThat(r.monto()).isEqualByComparingTo("1215.00");
     }
 
@@ -97,7 +97,7 @@ class CalculadoraCtsTest {
         Resultado r = calculadora.calcular(
                 datos("GENERAL", "2400", false, ANTIGUO, "0", montos("100", "100")), parametros);
 
-        assertThat(r.promedioHorasExtra()).isEqualByComparingTo("0");
+        assertThat(r.promedioVariables()).isEqualByComparingTo("0");
     }
 
     @Test

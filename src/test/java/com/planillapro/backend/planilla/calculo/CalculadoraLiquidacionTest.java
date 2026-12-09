@@ -26,7 +26,7 @@ class CalculadoraLiquidacionTest {
                                              LocalDate cese, String diasPendientes, String grati) {
         List<LineaCalculo> lineas = calculadora.calcular(
                 new CalculadoraLiquidacion.Datos(regimen, "ONP", new BigDecimal(sueldo), hijos, ingreso, cese,
-                        new BigDecimal(diasPendientes), new BigDecimal(grati), List.of()),
+                        new BigDecimal(diasPendientes), new BigDecimal(grati), java.util.Map.of(), java.util.Map.of(), null),
                 parametros, BONIFICACION);
         return lineas.stream().collect(Collectors.toMap(LineaCalculo::conceptoCodigo, LineaCalculo::monto));
     }

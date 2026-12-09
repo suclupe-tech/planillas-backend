@@ -10,6 +10,7 @@ import java.time.MonthDay;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -63,7 +64,10 @@ public class CalculadoraGratificacion {
             asignacionFamiliar = porcentaje(parametros.rmv(), parametros.asignacionFamiliarPorcentaje());
         }
 
-        BigDecimal remuneracionComputable = datos.sueldoBase().add(asignacionFamiliar);
+        // Remuneraciones variables pagadas en 3 o más meses del semestre: suma ÷ 6.
+        RemuneracionVariable.Promedio variables = RemuneracionVariable.promedio(datos.variablesPorMes());
+        BigDecimal remuneracionComputable = datos.sueldoBase().add(asignacionFamiliar).add(variables.total());
+        BigDecimal remuneracionMensual = remuneracionComputable;
 
         if ("PEQUENA_EMPRESA".equals(datos.regimenLaboral())) {
             remuneracionComputable = remuneracionComputable.multiply(MEDIA);
@@ -76,7 +80,11 @@ public class CalculadoraGratificacion {
         BigDecimal bonificacion = porcentaje(gratificacion, parametros.bonificacionExtraordinariaPorcentaje());
 
         List<LineaCalculo> lineas = new ArrayList<>();
-        lineas.add(new LineaCalculo(GRATIFICACION, gratificacion));
+        lineas.add(variables.total().signum() > 0
+                ? new LineaCalculo(GRATIFICACION, gratificacion,
+                        "Rem. computable " + m(remuneracionMensual) + " · incluye prom. " + variables.detalle()
+                                + "\n" + meses + (meses == 1 ? " mes" : " meses") + " del semestre")
+                : new LineaCalculo(GRATIFICACION, gratificacion));
         lineas.add(new LineaCalculo(BONIFICACION_EXTRAORDINARIA, bonificacion));
         return lineas;
     }
@@ -125,6 +133,10 @@ public class CalculadoraGratificacion {
         return (int) Math.max(0, Math.min(6, meses));
     }
 
+    private static String m(BigDecimal valor) {
+        return String.format(java.util.Locale.US, "%,.2f", valor);
+    }
+
     private BigDecimal porcentaje(BigDecimal base, BigDecimal tasa) {
         return base.multiply(tasa).divide(CIEN, 2, RoundingMode.HALF_UP);
     }
@@ -136,8 +148,14 @@ public class CalculadoraGratificacion {
             boolean tieneAsignacionFamiliar,
             LocalDate fechaIngreso,
             LocalDate inicioSemestre,
-            LocalDate finSemestre
+            LocalDate finSemestre,
+            Map<String, List<BigDecimal>> variablesPorMes
     ) {
+        /** Sin remuneraciones variables. */
+        public DatosGratificacion(String regimenLaboral, BigDecimal sueldoBase, boolean tieneAsignacionFamiliar,
+                                  LocalDate fechaIngreso, LocalDate inicioSemestre, LocalDate finSemestre) {
+            this(regimenLaboral, sueldoBase, tieneAsignacionFamiliar, fechaIngreso, inicioSemestre, finSemestre, Map.of());
+        }
     }
 
     /** Valores legales vigentes. Porcentajes en puntos (9 = 9 %). */

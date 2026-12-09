@@ -22,6 +22,8 @@ public class ConceptoPlanillaResponseDTO {
     private Boolean afectaAfpOnp;
     private Boolean afectaEssalud;
 
+    private Boolean esVariable;
+
     private String estado;
 
     private LocalDateTime createdAt;
