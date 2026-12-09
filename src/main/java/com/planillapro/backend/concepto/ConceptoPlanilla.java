@@ -57,6 +57,15 @@ public class ConceptoPlanilla {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    /** Conceptos del sistema que se registran a mano; el resto los calcula la planilla. */
+    public static final java.util.Set<String> SISTEMA_MANUALES =
+            java.util.Set.of("BONIFICACION", "COMISION", "DESCUENTO_TARDANZA", "ADELANTO");
+
+    /** true si se registra a mano (los de la empresa siempre); false si lo calcula la planilla. */
+    public boolean esManual() {
+        return empresaId != null || SISTEMA_MANUALES.contains(codigo);
+    }
+
     @PrePersist
     public void prePersist() {
         this.createdAt = LocalDateTime.now();

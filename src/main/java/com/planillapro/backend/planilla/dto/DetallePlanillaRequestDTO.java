@@ -22,7 +22,7 @@ public class DetallePlanillaRequestDTO {
     private Long conceptoPlanillaId;
 
     @NotNull(message = "El monto es obligatorio")
-    @DecimalMin(value = "0.00", message = "El monto no puede ser negativo")
+    @DecimalMin(value = "0.01", message = "El monto debe ser mayor a 0")
     private BigDecimal monto;
 
     @Size(max = 250, message = "La observación no debe superar 250 caracteres")

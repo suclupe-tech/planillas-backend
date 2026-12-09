@@ -26,9 +26,6 @@ public class ConceptoPlanillaService {
 
     private static final int MAX_CODIGO = 50;
 
-    /** Conceptos del sistema que se registran a mano; el resto los calcula la planilla. */
-    private static final java.util.Set<String> SISTEMA_MANUALES =
-            java.util.Set.of("BONIFICACION", "COMISION", "DESCUENTO_TARDANZA", "ADELANTO");
 
     private final ConceptoPlanillaRepository conceptoPlanillaRepository;
     private final AuthenticatedUserService authenticatedUserService;
@@ -193,7 +190,7 @@ public class ConceptoPlanillaService {
         response.setEsVariable(concepto.getEsVariable());
         response.setEmpresaId(concepto.getEmpresaId());
         response.setEditable(concepto.getEmpresaId() != null);
-        response.setManual(concepto.getEmpresaId() != null || SISTEMA_MANUALES.contains(concepto.getCodigo()));
+        response.setManual(concepto.esManual());
 
         response.setEstado(concepto.getEstado());
 
