@@ -125,6 +125,8 @@ public class ConceptoPlanillaService {
         concepto.setAfectaAfpOnp(remunerativo);
         concepto.setAfectaEssalud(remunerativo);
         concepto.setEsVariable(variable);
+        // Toda remuneración paga quinta; un ingreso no remunerativo puede no pagarla (p. ej. movilidad).
+        concepto.setAfectaQuinta(ingreso && (remunerativo || !Boolean.FALSE.equals(request.getAfectaQuinta())));
     }
 
     private void validarNombreLibre(Long empresaId, String nombre, Long excluirId) {
@@ -188,6 +190,7 @@ public class ConceptoPlanillaService {
         response.setAfectaAfpOnp(concepto.getAfectaAfpOnp());
         response.setAfectaEssalud(concepto.getAfectaEssalud());
         response.setEsVariable(concepto.getEsVariable());
+        response.setAfectaQuinta(concepto.getAfectaQuinta());
         response.setEmpresaId(concepto.getEmpresaId());
         response.setEditable(concepto.getEmpresaId() != null);
         response.setManual(concepto.esManual());

@@ -28,4 +28,7 @@ public class ConceptoPlanillaRequestDTO {
     private Boolean esRemunerativo = false;
 
     private Boolean esVariable = false;
+
+    /** Solo ingresos. null = sí (casi todo ingreso paga quinta). */
+    private Boolean afectaQuinta;
 }

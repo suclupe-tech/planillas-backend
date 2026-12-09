@@ -45,6 +45,10 @@ public class ConceptoPlanilla {
     private Boolean esVariable = false;
 
     /** Empresa dueña del concepto; null = concepto del sistema (común a todas y no editable). */
+    /** Paga impuesto a la renta de quinta categoría (todo ingreso salvo CTS e indemnizaciones). */
+    @Column(name = "afecta_quinta", nullable = false)
+    private Boolean afectaQuinta = false;
+
     @Column(name = "empresa_id")
     private Long empresaId;
 
