@@ -1,22 +1,21 @@
 package com.planillapro.backend.plame;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.nio.charset.StandardCharsets;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.planillapro.backend.concepto.ConceptoPlanilla;
+import com.planillapro.backend.declaracion.ArchivoZip;
+import com.planillapro.backend.declaracion.PlanillasDelMes;
 import com.planillapro.backend.empresa.Empresa;
 import com.planillapro.backend.periodo.PeriodoPlanilla;
 import com.planillapro.backend.periodo.PeriodoPlanillaRepository;
@@ -32,8 +31,7 @@ import com.planillapro.backend.trabajador.Trabajador;
 
 /**
  * Exporta un mes a los archivos de importación del PDT PLAME (.rem y .jor).
- * Un mes declara todo lo pagado en él: la planilla mensual, la gratificación (julio y diciembre),
- * el depósito de CTS (mayo y noviembre) y las liquidaciones de los ceses del mes.
+ * Las planillas incluidas las decide {@link PlanillasDelMes}.
  */
 @Service
 public class PlameService {
@@ -44,15 +42,18 @@ public class PlameService {
     private final DetallePlanillaRepository detallePlanillaRepository;
     private final DetallePlanillaService detallePlanillaService;
     private final AuthenticatedUserService authenticatedUserService;
+    private final PlanillasDelMes planillasDelMes;
 
     public PlameService(PeriodoPlanillaRepository periodoPlanillaRepository,
                         DetallePlanillaRepository detallePlanillaRepository,
                         DetallePlanillaService detallePlanillaService,
-                        AuthenticatedUserService authenticatedUserService) {
+                        AuthenticatedUserService authenticatedUserService,
+                        PlanillasDelMes planillasDelMes) {
         this.periodoPlanillaRepository = periodoPlanillaRepository;
         this.detallePlanillaRepository = detallePlanillaRepository;
         this.detallePlanillaService = detallePlanillaService;
         this.authenticatedUserService = authenticatedUserService;
+        this.planillasDelMes = planillasDelMes;
     }
 
     private record Exportacion(String rem, String jor, PlameResumenDTO resumen) {
@@ -66,24 +67,14 @@ public class PlameService {
     @Transactional(readOnly = true)
     public byte[] zip(Long periodoId) {
         Exportacion e = exportar(periodoId);
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
-            agregar(zip, e.resumen().archivos().get(0), e.rem());
-            agregar(zip, e.resumen().archivos().get(1), e.jor());
-        } catch (IOException ex) {
-            throw new IllegalStateException("No se pudo generar el archivo PLAME", ex);
-        }
-        return bytes.toByteArray();
+        Map<String, String> archivos = new LinkedHashMap<>();
+        archivos.put(e.resumen().archivos().get(0), e.rem());
+        archivos.put(e.resumen().archivos().get(1), e.jor());
+        return ArchivoZip.crear(archivos);
     }
 
     public String nombreZip(Long periodoId) {
         return resumen(periodoId).archivoZip();
-    }
-
-    private static void agregar(ZipOutputStream zip, String nombre, String contenido) throws IOException {
-        zip.putNextEntry(new ZipEntry(nombre));
-        zip.write(contenido.getBytes(StandardCharsets.ISO_8859_1));
-        zip.closeEntry();
     }
 
     private Exportacion exportar(Long periodoId) {
@@ -100,20 +91,14 @@ public class PlameService {
         }
         YearMonth mes = YearMonth.from(mensual.getFechaFin());
 
-        List<PeriodoPlanilla> incluidos = periodoPlanillaRepository.findByEmpresaId(empresa.getId()).stream()
-                .filter(p -> mes.equals(mesDePago(p)))
-                .sorted(java.util.Comparator.comparing(PeriodoPlanilla::getFechaFin))
-                .toList();
+        List<PeriodoPlanilla> incluidos = planillasDelMes.pagadasEn(empresa.getId(), mes);
 
-        Set<String> advertencias = new LinkedHashSet<>();
+        Set<String> advertencias = new LinkedHashSet<>(PlanillasDelMes.abiertas(incluidos));
         List<ArchivoPlame.LineaRem> lineasRem = new ArrayList<>();
         List<ArchivoPlame.LineaJor> lineasJor = new ArrayList<>();
         Set<Long> trabajadores = new LinkedHashSet<>();
 
         for (PeriodoPlanilla p : incluidos) {
-            if (!"CERRADO".equalsIgnoreCase(p.getEstado())) {
-                advertencias.add("\"" + p.getNombre() + "\" está abierta: ciérrala antes de declarar.");
-            }
             boolean esMensual = "MENSUAL".equalsIgnoreCase(p.getTipo());
             boolean esLiquidacion = "LIQUIDACION".equalsIgnoreCase(p.getTipo());
             List<DetallePlanilla> detalles = detallePlanillaRepository.findByPeriodoPlanillaId(p.getId());
@@ -196,14 +181,4 @@ public class PlameService {
                 new ArchivoPlame.LineaRem(tipoDoc, doc, HORAS_EXTRA_35, monto.subtract(primerTramo)));
     }
 
-    /** Mes en que se paga (y se declara) cada planilla. */
-    static YearMonth mesDePago(PeriodoPlanilla p) {
-        YearMonth fin = YearMonth.from(p.getFechaFin());
-        return switch (p.getTipo().toUpperCase()) {
-            case "MENSUAL", "LIQUIDACION" -> fin;
-            case "GRATIFICACION" -> fin.getMonthValue() == 6 ? fin.plusMonths(1) : fin; // julio y diciembre
-            case "CTS" -> fin.plusMonths(1);                                              // mayo y noviembre
-            default -> null;
-        };
-    }
 }

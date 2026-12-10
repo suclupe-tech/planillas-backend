@@ -1,5 +1,7 @@
 package com.planillapro.backend.plame;
 
+import com.planillapro.backend.declaracion.PlanillasDelMes;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
@@ -59,10 +61,10 @@ class ArchivoPlameTest {
 
     @Test
     void mesDePagoDeCadaPlanilla() {
-        assertThat(PlameService.mesDePago(periodo("GRATIFICACION", LocalDate.of(2027, 6, 30)))).isEqualTo(YearMonth.of(2027, 7));
-        assertThat(PlameService.mesDePago(periodo("GRATIFICACION", LocalDate.of(2027, 12, 31)))).isEqualTo(YearMonth.of(2027, 12));
-        assertThat(PlameService.mesDePago(periodo("CTS", LocalDate.of(2027, 4, 30)))).isEqualTo(YearMonth.of(2027, 5));
-        assertThat(PlameService.mesDePago(periodo("CTS", LocalDate.of(2027, 10, 31)))).isEqualTo(YearMonth.of(2027, 11));
-        assertThat(PlameService.mesDePago(periodo("LIQUIDACION", LocalDate.of(2027, 3, 15)))).isEqualTo(YearMonth.of(2027, 3));
+        assertThat(PlanillasDelMes.mesDePago(periodo("GRATIFICACION", LocalDate.of(2027, 6, 30)))).isEqualTo(YearMonth.of(2027, 7));
+        assertThat(PlanillasDelMes.mesDePago(periodo("GRATIFICACION", LocalDate.of(2027, 12, 31)))).isEqualTo(YearMonth.of(2027, 12));
+        assertThat(PlanillasDelMes.mesDePago(periodo("CTS", LocalDate.of(2027, 4, 30)))).isEqualTo(YearMonth.of(2027, 5));
+        assertThat(PlanillasDelMes.mesDePago(periodo("CTS", LocalDate.of(2027, 10, 31)))).isEqualTo(YearMonth.of(2027, 11));
+        assertThat(PlanillasDelMes.mesDePago(periodo("LIQUIDACION", LocalDate.of(2027, 3, 15)))).isEqualTo(YearMonth.of(2027, 3));
     }
 }
