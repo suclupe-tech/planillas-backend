@@ -19,6 +19,7 @@ import java.util.List;
         public class DetallePlanillaController {
 
         private final DetallePlanillaService detallePlanillaService;
+        private final BoletaPagoService boletaPagoService;
         private final BoletaPagoPdfService boletaPagoPdfService;
         private final ReportePlanillaPdfService reportePlanillaPdfService;
         private final ReportePlanillaExcelService reportePlanillaExcelService;
@@ -26,11 +27,13 @@ import java.util.List;
 
         public DetallePlanillaController(
                 DetallePlanillaService detallePlanillaService,
+                BoletaPagoService boletaPagoService,
                 BoletaPagoPdfService boletaPagoPdfService,
                 ReportePlanillaPdfService reportePlanillaPdfService,
                 ReportePlanillaExcelService reportePlanillaExcelService
         ) {
                 this.detallePlanillaService = detallePlanillaService;
+                this.boletaPagoService = boletaPagoService;
                 this.boletaPagoPdfService = boletaPagoPdfService;
                 this.reportePlanillaPdfService = reportePlanillaPdfService;
                 this.reportePlanillaExcelService = reportePlanillaExcelService;
@@ -111,7 +114,7 @@ import java.util.List;
                 @PathVariable Long periodoPlanillaId,
                 @PathVariable Long trabajadorId
         ) {
-                return detallePlanillaService.generarBoletaTrabajador(
+                return boletaPagoService.generarBoletaTrabajador(
                         periodoPlanillaId,
                         trabajadorId
                 );

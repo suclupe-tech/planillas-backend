@@ -34,6 +34,7 @@ import com.planillapro.backend.periodo.PeriodoPlanillaRepository;
 import com.planillapro.backend.planilla.dto.BoletaPagoDetalleDTO;
 import com.planillapro.backend.planilla.dto.BoletaPagoTrabajadorDTO;
 import com.planillapro.backend.planilla.dto.DetallePlanillaRequestDTO;
+import com.planillapro.backend.planilla.generacion.JornadaLaboral;
 import com.planillapro.backend.rol.RolRepository;
 import com.planillapro.backend.security.AuthenticatedUserService;
 import com.planillapro.backend.trabajador.Trabajador;
@@ -61,6 +62,8 @@ class CaracterizacionPlanillasTest {
     private AuthenticatedUserService authenticatedUserService;
 
     @Autowired private DetallePlanillaService servicio;
+    @Autowired private BoletaPagoService boletas;
+    @Autowired private JornadaLaboral jornadas;
     @Autowired private DetallePlanillaRepository detalles;
     @Autowired private EmpresaRepository empresas;
     @Autowired private UsuarioRepository usuarios;
@@ -201,7 +204,7 @@ class CaracterizacionPlanillasTest {
     }
 
     private void escribirBoleta(PeriodoPlanilla periodo, Trabajador trabajador) {
-        BoletaPagoTrabajadorDTO b = servicio.generarBoletaTrabajador(periodo.getId(), trabajador.getId());
+        BoletaPagoTrabajadorDTO b = boletas.generarBoletaTrabajador(periodo.getId(), trabajador.getId());
         salida.append("== Boleta ").append(periodo.getNombre()).append(' ').append(trabajador.getNumeroDocumento())
                 .append('\n')
                 .append("ingresos: ").append(codigos(b.getIngresos())).append('\n')
@@ -214,7 +217,7 @@ class CaracterizacionPlanillasTest {
     }
 
     private void escribirJornada(PeriodoPlanilla periodo, Trabajador trabajador) {
-        var jornada = servicio.jornadaMes(periodo, trabajador);
+        var jornada = jornadas.jornadaMes(periodo, trabajador);
         salida.append("== Jornada ").append(periodo.getNombre()).append(' ').append(trabajador.getNumeroDocumento())
                 .append('\n')
                 .append("dias trabajo: ").append(jornada.diasTrabajo())

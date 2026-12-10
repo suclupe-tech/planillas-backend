@@ -77,18 +77,18 @@ public class BoletaPagoPdfService {
 
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
-    private final DetallePlanillaService detallePlanillaService;
+    private final BoletaPagoService boletaPagoService;
     private final AuditoriaPlanillaService auditoriaPlanillaService;
     private final PeriodoPlanillaRepository periodoPlanillaRepository;
     private final TrabajadorRepository trabajadorRepository;
 
     public BoletaPagoPdfService(
-            DetallePlanillaService detallePlanillaService,
+            BoletaPagoService boletaPagoService,
             AuditoriaPlanillaService auditoriaPlanillaService,
             PeriodoPlanillaRepository periodoPlanillaRepository,
             TrabajadorRepository trabajadorRepository
     ) {
-        this.detallePlanillaService = detallePlanillaService;
+        this.boletaPagoService = boletaPagoService;
         this.auditoriaPlanillaService = auditoriaPlanillaService;
         this.periodoPlanillaRepository = periodoPlanillaRepository;
         this.trabajadorRepository = trabajadorRepository;
@@ -106,7 +106,7 @@ public class BoletaPagoPdfService {
         }
 
         // Valida acceso a la empresa y arma los montos.
-        BoletaPagoTrabajadorDTO boleta = detallePlanillaService.generarBoletaTrabajador(
+        BoletaPagoTrabajadorDTO boleta = boletaPagoService.generarBoletaTrabajador(
                 periodoPlanillaId,
                 trabajadorId
         );
