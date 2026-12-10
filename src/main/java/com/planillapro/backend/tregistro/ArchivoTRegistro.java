@@ -7,6 +7,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.planillapro.backend.declaracion.NombrePersona;
 import com.planillapro.backend.plame.ArchivoPlame;
 import com.planillapro.backend.trabajador.Trabajador;
 
@@ -52,7 +53,7 @@ public final class ArchivoTRegistro {
 
     /** Estructura 4. Para DNI, SUNAT reemplaza nombres, sexo y dirección con los datos de RENIEC. */
     public static String ide(Trabajador t) {
-        String[] apellidos = apellidos(t.getApellidos());
+        String[] apellidos = NombrePersona.separarApellidos(t.getApellidos());
         List<String> c = new ArrayList<>();
         c.add(ArchivoPlame.tipoDocumento(t.getTipoDocumento()));
         c.add(t.getNumeroDocumento());
@@ -185,13 +186,6 @@ public final class ArchivoTRegistro {
         };
     }
 
-    /** Apellido paterno y materno; si hay más de dos palabras, el resto va al materno. */
-    static String[] apellidos(String apellidos) {
-        String limpio = apellidos == null ? "" : apellidos.trim().replaceAll("\\s+", " ");
-        int espacio = limpio.indexOf(' ');
-        return espacio < 0 ? new String[] {limpio, ""}
-                : new String[] {limpio.substring(0, espacio), limpio.substring(espacio + 1)};
-    }
 
     static String telefono(String telefono) {
         String digitos = telefono == null ? "" : telefono.replaceAll("\\D", "");

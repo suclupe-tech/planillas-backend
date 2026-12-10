@@ -1,19 +1,17 @@
 package com.planillapro.backend.tregistro;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.planillapro.backend.declaracion.ArchivoZip;
 import com.planillapro.backend.empresa.Empresa;
 import com.planillapro.backend.empresa.EmpresaRepository;
 import com.planillapro.backend.plame.ArchivoPlame;
@@ -57,18 +55,14 @@ public class TRegistroService {
         if (e.resumen().altas().isEmpty() && e.resumen().bajas().isEmpty()) {
             throw new BusinessException("No hay altas ni bajas que exportar");
         }
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
-            String ruc = e.empresa().getRuc();
-            if (!e.ide().isEmpty()) {
-                agregar(zip, ArchivoTRegistro.nombre(ruc, "ide"), e.ide());
-                agregar(zip, ArchivoTRegistro.nombre(ruc, "tra"), e.tra());
-            }
-            agregar(zip, ArchivoTRegistro.nombre(ruc, "per"), e.per());
-        } catch (IOException ex) {
-            throw new IllegalStateException("No se pudo generar el ZIP del T-Registro", ex);
+        String ruc = e.empresa().getRuc();
+        Map<String, String> archivos = new LinkedHashMap<>();
+        if (!e.ide().isEmpty()) {
+            archivos.put(ArchivoTRegistro.nombre(ruc, "ide"), e.ide());
+            archivos.put(ArchivoTRegistro.nombre(ruc, "tra"), e.tra());
         }
-        return bytes.toByteArray();
+        archivos.put(ArchivoTRegistro.nombre(ruc, "per"), e.per());
+        return ArchivoZip.crear(archivos);
     }
 
     public String nombreZip(String modo, Integer anio, Integer mes) {
@@ -179,9 +173,4 @@ public class TRegistroService {
         return nombre(t) + " (" + t.getTipoDocumento() + " " + t.getNumeroDocumento() + ")";
     }
 
-    private static void agregar(ZipOutputStream zip, String nombre, String contenido) throws IOException {
-        zip.putNextEntry(new ZipEntry(nombre));
-        zip.write(contenido.getBytes(StandardCharsets.ISO_8859_1));
-        zip.closeEntry();
-    }
 }

@@ -7,6 +7,7 @@ import java.time.LocalDate;
 
 import org.junit.jupiter.api.Test;
 
+import com.planillapro.backend.declaracion.NombrePersona;
 import com.planillapro.backend.trabajador.Trabajador;
 
 class ArchivoTRegistroTest {
@@ -95,7 +96,7 @@ class ArchivoTRegistroTest {
         assertThat(ArchivoTRegistro.motivoBaja("OTRO")).isNull();
         assertThat(ArchivoTRegistro.tipoTrabajador("OBRERO")).isEqualTo("20");
         assertThat(ArchivoTRegistro.categoria("EJECUTIVO")).isEqualTo("01");
-        assertThat(ArchivoTRegistro.apellidos("Quispe")).containsExactly("Quispe", "");
+        assertThat(NombrePersona.separarApellidos("Quispe")).containsExactly("Quispe", "");
         assertThat(ArchivoTRegistro.telefono("01 4567890")).isEmpty();
     }
 }
