@@ -127,6 +127,24 @@ public class ConceptoPlanillaService {
         concepto.setEsVariable(variable);
         // Toda remuneración paga quinta; un ingreso no remunerativo puede no pagarla (p. ej. movilidad).
         concepto.setAfectaQuinta(ingreso && (remunerativo || !Boolean.FALSE.equals(request.getAfectaQuinta())));
+        concepto.setCodigoPlame(codigoPlame(ingreso, request.getCodigoPlame()));
+    }
+
+    /** Ingresos de la Tabla 22 que puede usar una empresa, y los descuentos (serie 700). */
+    public static final java.util.Set<String> PLAME_INGRESOS = java.util.Set.of(
+            "0103", "0104", "0302", "0305", "0306", "0403", "0902", "0908", "0909", "0910", "0911", "0917", "0929");
+    public static final java.util.Set<String> PLAME_DESCUENTOS = java.util.Set.of(
+            "0701", "0702", "0703", "0704", "0705", "0706", "0707");
+
+    private static String codigoPlame(boolean ingreso, String codigo) {
+        if (codigo == null || codigo.isBlank()) {
+            return ingreso ? "0306" : "0706";
+        }
+        if (!(ingreso ? PLAME_INGRESOS : PLAME_DESCUENTOS).contains(codigo)) {
+            throw new BusinessException("El código PLAME " + codigo + " no corresponde a un "
+                    + (ingreso ? "ingreso" : "descuento") + " de la empresa");
+        }
+        return codigo;
     }
 
     private void validarNombreLibre(Long empresaId, String nombre, Long excluirId) {
@@ -191,6 +209,7 @@ public class ConceptoPlanillaService {
         response.setAfectaEssalud(concepto.getAfectaEssalud());
         response.setEsVariable(concepto.getEsVariable());
         response.setAfectaQuinta(concepto.getAfectaQuinta());
+        response.setCodigoPlame(concepto.getCodigoPlame());
         response.setEmpresaId(concepto.getEmpresaId());
         response.setEditable(concepto.getEmpresaId() != null);
         response.setManual(concepto.esManual());

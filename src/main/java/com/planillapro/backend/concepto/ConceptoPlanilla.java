@@ -49,6 +49,10 @@ public class ConceptoPlanilla {
     @Column(name = "afecta_quinta", nullable = false)
     private Boolean afectaQuinta = false;
 
+    /** Código en la Tabla 22 de SUNAT (PLAME). */
+    @Column(name = "codigo_plame", length = 4)
+    private String codigoPlame;
+
     @Column(name = "empresa_id")
     private Long empresaId;
 
