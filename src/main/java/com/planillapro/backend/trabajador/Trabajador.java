@@ -94,6 +94,30 @@ public class Trabajador {
     @Column(name = "tiene_asignacion_familiar", nullable = false)
     private Boolean tieneAsignacionFamiliar = false;
 
+    // Datos que pide el T-Registro de SUNAT.
+    /** M / F. */
+    @Column(name = "sexo", length = 1)
+    private String sexo;
+
+    /** EJECUTIVO / EMPLEADO / OBRERO (Tabla 24). */
+    @Column(name = "categoria_ocupacional", length = 10)
+    private String categoriaOcupacional;
+
+    /** Tabla 30 de SUNAT. */
+    @Column(name = "ocupacion_codigo", length = 6)
+    private String ocupacionCodigo;
+
+    /** Tabla 9 de SUNAT. */
+    @Column(name = "situacion_educativa", length = 2)
+    private String situacionEducativa;
+
+    /** Tabla 12 de SUNAT: modalidad del contrato a plazo fijo (3 a 13). */
+    @Column(name = "modalidad_contrato", length = 2)
+    private String modalidadContrato;
+
+    @Column(name = "discapacidad", nullable = false)
+    private Boolean discapacidad = false;
+
     @Column(name = "estado", nullable = false, length = 20)
     private String estado = "ACTIVO";
 
