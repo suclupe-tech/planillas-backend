@@ -66,7 +66,8 @@ public final class DeclaracionAfp {
                         enMes(a.trabajador.getFechaIngreso(), mes), enMes(a.trabajador.getFechaCese(), mes),
                         a.aporte, a.seguro, a.comision))
                 .sorted(Comparator.comparing((Afiliado af) -> af.trabajador().getApellidos())
-                        .thenComparing(af -> af.trabajador().getNombres()))
+                        .thenComparing(af -> af.trabajador().getNombres())
+                        .thenComparing(af -> af.trabajador().getNumeroDocumento()))
                 .toList();
     }
 
