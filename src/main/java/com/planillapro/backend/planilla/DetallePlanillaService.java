@@ -1047,6 +1047,25 @@ public class DetallePlanillaService {
         return prorrateados;
     }
 
+    /** Días trabajados (sin vacaciones) y horas extra de un trabajador en una planilla mensual (para PLAME). */
+    public record JornadaMes(int diasTrabajo, CalculadoraHorasExtra.Resultado horasExtra,
+                             CalculadoraHorasExtra.Parametros parametros) {
+    }
+
+    @Transactional(readOnly = true)
+    public JornadaMes jornadaMes(PeriodoPlanilla periodo, Trabajador trabajador) {
+        int dias = calcularDiasLaborados(periodo, trabajador);
+        int vacaciones = Math.min(dias, diasEnPeriodo(vacacionesEnPeriodo(periodo, trabajador), periodo, trabajador));
+        CalculadoraHorasExtra.Parametros parametros = obtenerParametrosHorasExtra(periodo.getFechaFin());
+        BigDecimal remuneracion = trabajador.getSueldoBase().add(calculadoraPlanilla.asignacionFamiliar(
+                periodo.getEmpresa().getRegimenLaboral(),
+                Boolean.TRUE.equals(trabajador.getTieneAsignacionFamiliar()),
+                obtenerParametros(trabajador, periodo.getFechaFin())));
+        return new JornadaMes(dias - vacaciones,
+                calculadoraHorasExtra.calcular(remuneracion, horasExtraPorDia(periodo, trabajador), parametros),
+                parametros);
+    }
+
     /** Periodos que no son mensuales ni gratificación: solo se crea el sueldo básico si falta. */
     private int crearSueldosFaltantes(PeriodoPlanilla periodo, List<Trabajador> trabajadores) {
         ConceptoPlanilla sueldoBasico = conceptoPlanillaRepository.findByCodigo(SUELDO_BASICO)

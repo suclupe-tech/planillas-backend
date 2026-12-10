@@ -24,6 +24,7 @@ public class ConceptoPlanillaResponseDTO {
 
     private Boolean esVariable;
     private Boolean afectaQuinta;
+    private String codigoPlame;
 
     /** null = concepto del sistema. */
     private Long empresaId;

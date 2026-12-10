@@ -31,4 +31,8 @@ public class ConceptoPlanillaRequestDTO {
 
     /** Solo ingresos. null = sí (casi todo ingreso paga quinta). */
     private Boolean afectaQuinta;
+
+    /** Código de la Tabla 22 de SUNAT; vacío = uno general según el tipo (0306 / 0706). */
+    @Pattern(regexp = "^$|\\d{4}", message = "El código PLAME tiene 4 dígitos")
+    private String codigoPlame;
 }
