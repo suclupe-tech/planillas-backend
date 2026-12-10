@@ -39,6 +39,9 @@ class TrabajadorServiceTest {
     @Mock
     private AuthenticatedUserService authenticatedUserService;
 
+    @Mock
+    private com.planillapro.backend.ocupacion.OcupacionSunatRepository ocupacionSunatRepository;
+
     @InjectMocks
     private TrabajadorService trabajadorService;
 

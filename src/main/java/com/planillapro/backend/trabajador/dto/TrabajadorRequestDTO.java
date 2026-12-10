@@ -81,4 +81,22 @@ public class TrabajadorRequestDTO {
     private String cuspp;
 
     private Boolean tieneAsignacionFamiliar;
+
+    // Datos para el T-Registro (opcionales: sin ellos el trabajador no se exporta).
+    @Pattern(regexp = "^$|M|F", message = "El sexo debe ser M o F")
+    private String sexo;
+
+    @Pattern(regexp = "^$|EJECUTIVO|EMPLEADO|OBRERO", message = "La categoría debe ser EJECUTIVO, EMPLEADO u OBRERO")
+    private String categoriaOcupacional;
+
+    @Pattern(regexp = "^$|\\d{6}", message = "El código de ocupación tiene 6 dígitos")
+    private String ocupacionCodigo;
+
+    @Pattern(regexp = "^$|0[1-9]|1\\d|2[01]", message = "Situación educativa no válida")
+    private String situacionEducativa;
+
+    @Pattern(regexp = "^$|[3-9]|1[0-3]", message = "Modalidad de contrato no válida")
+    private String modalidadContrato;
+
+    private Boolean discapacidad;
 }

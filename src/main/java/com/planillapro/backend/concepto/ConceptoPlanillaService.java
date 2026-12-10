@@ -132,7 +132,7 @@ public class ConceptoPlanillaService {
 
     /** Ingresos de la Tabla 22 que puede usar una empresa, y los descuentos (serie 700). */
     public static final java.util.Set<String> PLAME_INGRESOS = java.util.Set.of(
-            "0103", "0104", "0302", "0305", "0306", "0403", "0902", "0908", "0909", "0910", "0911", "0917", "0929");
+            "0103", "0104", "0302", "0305", "0306", "0403", "0902", "0908", "0909", "0910", "0911", "0917");
     public static final java.util.Set<String> PLAME_DESCUENTOS = java.util.Set.of(
             "0701", "0702", "0703", "0704", "0705", "0706", "0707");
 

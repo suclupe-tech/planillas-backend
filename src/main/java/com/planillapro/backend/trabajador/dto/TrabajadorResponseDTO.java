@@ -43,6 +43,13 @@ public class TrabajadorResponseDTO {
     private String tipoComisionAfp;
     private String cuspp;
     private Boolean tieneAsignacionFamiliar;
+    private String sexo;
+    private String categoriaOcupacional;
+    private String ocupacionCodigo;
+    private String ocupacionNombre;
+    private String situacionEducativa;
+    private String modalidadContrato;
+    private Boolean discapacidad;
 
     private String estado;
 

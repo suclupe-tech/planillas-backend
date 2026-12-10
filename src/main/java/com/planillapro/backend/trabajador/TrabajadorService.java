@@ -3,6 +3,8 @@ package com.planillapro.backend.trabajador;
 import com.planillapro.backend.shared.exception.BusinessException;
 import com.planillapro.backend.empresa.Empresa;
 import com.planillapro.backend.empresa.EmpresaRepository;
+import com.planillapro.backend.ocupacion.OcupacionSunat;
+import com.planillapro.backend.ocupacion.OcupacionSunatRepository;
 import com.planillapro.backend.security.AuthenticatedUserService;
 import com.planillapro.backend.shared.exception.ResourceNotFoundException;
 import com.planillapro.backend.shared.exception.AccessDeniedAppException;
@@ -20,15 +22,18 @@ public class TrabajadorService {
     private final TrabajadorRepository trabajadorRepository;
     private final EmpresaRepository empresaRepository;
     private final AuthenticatedUserService authenticatedUserService;
+    private final OcupacionSunatRepository ocupacionSunatRepository;
 
     public TrabajadorService(
             TrabajadorRepository trabajadorRepository,
             EmpresaRepository empresaRepository,
-            AuthenticatedUserService authenticatedUserService
+            AuthenticatedUserService authenticatedUserService,
+            OcupacionSunatRepository ocupacionSunatRepository
     ) {
         this.trabajadorRepository = trabajadorRepository;
         this.empresaRepository = empresaRepository;
         this.authenticatedUserService = authenticatedUserService;
+        this.ocupacionSunatRepository = ocupacionSunatRepository;
     }
 
     public TrabajadorResponseDTO crear(TrabajadorRequestDTO request) {
@@ -64,6 +69,7 @@ public class TrabajadorService {
         trabajador.setSueldoBase(request.getSueldoBase());
         trabajador.setEstado("ACTIVO");
         aplicarDatosPrevisionales(trabajador, request);
+        aplicarDatosTRegistro(trabajador, request);
 
         Trabajador trabajadorGuardado = trabajadorRepository.save(trabajador);
 
@@ -146,6 +152,7 @@ public class TrabajadorService {
         trabajador.setRegimenLaboral(request.getRegimenLaboral());
         trabajador.setSueldoBase(request.getSueldoBase());
         aplicarDatosPrevisionales(trabajador, request);
+        aplicarDatosTRegistro(trabajador, request);
 
         Trabajador trabajadorActualizado = trabajadorRepository.save(trabajador);
 
@@ -200,6 +207,35 @@ public class TrabajadorService {
         if (!empresaIdActual.equals(empresaId)) {
             throw new AccessDeniedAppException("No tienes acceso a la información de esta empresa");
         }
+    }
+
+    /** Datos que pide SUNAT para dar de alta al trabajador en el T-Registro. */
+    private void aplicarDatosTRegistro(Trabajador trabajador, TrabajadorRequestDTO request) {
+        trabajador.setSexo(vacioANulo(request.getSexo()));
+        trabajador.setCategoriaOcupacional(vacioANulo(request.getCategoriaOcupacional()));
+        trabajador.setSituacionEducativa(vacioANulo(request.getSituacionEducativa()));
+        trabajador.setModalidadContrato("PLAZO_FIJO".equals(trabajador.getTipoContrato())
+                ? vacioANulo(request.getModalidadContrato()) : null);
+        if (request.getDiscapacidad() != null) {
+            trabajador.setDiscapacidad(request.getDiscapacidad());
+        } else if (trabajador.getDiscapacidad() == null) {
+            trabajador.setDiscapacidad(false);
+        }
+
+        String ocupacion = vacioANulo(request.getOcupacionCodigo());
+        if (ocupacion != null) {
+            OcupacionSunat o = ocupacionSunatRepository.findById(ocupacion)
+                    .orElseThrow(() -> new BusinessException("La ocupación " + ocupacion + " no existe en la Tabla 30 de SUNAT"));
+            if (!o.permite(trabajador.getCategoriaOcupacional())) {
+                throw new BusinessException("La ocupación " + ocupacion + " no corresponde a la categoría "
+                        + trabajador.getCategoriaOcupacional().toLowerCase());
+            }
+        }
+        trabajador.setOcupacionCodigo(ocupacion);
+    }
+
+    private static String vacioANulo(String valor) {
+        return valor == null || valor.isBlank() ? null : valor.trim();
     }
 
     private void aplicarDatosPrevisionales(Trabajador trabajador, TrabajadorRequestDTO request) {
@@ -264,6 +300,16 @@ public class TrabajadorService {
         response.setTipoComisionAfp(trabajador.getTipoComisionAfp());
         response.setCuspp(trabajador.getCuspp());
         response.setTieneAsignacionFamiliar(trabajador.getTieneAsignacionFamiliar());
+        response.setSexo(trabajador.getSexo());
+        response.setCategoriaOcupacional(trabajador.getCategoriaOcupacional());
+        response.setOcupacionCodigo(trabajador.getOcupacionCodigo());
+        if (trabajador.getOcupacionCodigo() != null) {
+            ocupacionSunatRepository.findById(trabajador.getOcupacionCodigo())
+                    .ifPresent(o -> response.setOcupacionNombre(o.getNombre()));
+        }
+        response.setSituacionEducativa(trabajador.getSituacionEducativa());
+        response.setModalidadContrato(trabajador.getModalidadContrato());
+        response.setDiscapacidad(trabajador.getDiscapacidad());
 
         response.setEstado(trabajador.getEstado());
 
