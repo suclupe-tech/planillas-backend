@@ -46,7 +46,7 @@ public class DetallePlanilla {
     @Column(name = "monto", nullable = false, precision = 12, scale = 2)
     private BigDecimal monto = BigDecimal.ZERO;
 
-    @Column(name = "observacion", length = 250)
+    @Column(name = "observacion", columnDefinition = "TEXT")
     private String observacion;
 
     @Column(name = "created_at", nullable = false)

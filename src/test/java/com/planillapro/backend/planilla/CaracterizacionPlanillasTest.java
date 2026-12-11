@@ -63,6 +63,7 @@ class CaracterizacionPlanillasTest {
 
     @Autowired private DetallePlanillaService servicio;
     @Autowired private BoletaPagoService boletas;
+    @Autowired private BoletaPagoPdfService boletasPdf;
     @Autowired private JornadaLaboral jornadas;
     @Autowired private DetallePlanillaRepository detalles;
     @Autowired private EmpresaRepository empresas;
@@ -183,6 +184,37 @@ class CaracterizacionPlanillasTest {
 
         String esperado = new ClassPathResource(ESPERADO).getContentAsString(StandardCharsets.UTF_8);
         assertThat(actual).isEqualTo(esperado);
+    }
+
+    /** Con muchos años de vacaciones vencidas, el detalle de la indemnización es largo y debe guardarse igual. */
+    @Test
+    void liquidaConSeisAniosDeVacacionesVencidas() {
+        Trabajador diego = trabajador("70000004", "Luna Rojas", "Diego", "4000", LocalDate.of(2019, 1, 1));
+        diego.setEstado("INACTIVO");
+        diego.setFechaCese(LocalDate.of(2027, 5, 20));
+        diego.setMotivoCese("RENUNCIA");
+        diego = trabajadores.save(diego);
+
+        PeriodoPlanilla liquidacion = periodo("Liquidación Luna Rojas, Diego", "LIQUIDACION",
+                diego.getFechaIngreso(), diego.getFechaCese());
+        liquidacion.setTrabajador(diego);
+        liquidacion = periodos.save(liquidacion);
+        LiquidacionCese cese = new LiquidacionCese();
+        cese.setPeriodoPlanilla(liquidacion);
+        cese.setTrabajador(diego);
+        cese.setFechaCese(diego.getFechaCese());
+        cese.setMotivoCese("RENUNCIA");
+        liquidaciones.save(cese);
+
+        servicio.generarPlanillaPeriodo(liquidacion.getId());
+        detalles.flush();
+
+        DetallePlanilla indemnizacion = detalles.findByPeriodoPlanillaId(liquidacion.getId()).stream()
+                .filter(d -> "INDEMNIZACION_VACACIONAL".equals(d.getConceptoPlanilla().getCodigo()))
+                .findFirst().orElseThrow();
+        assertThat(indemnizacion.getObservacion()).hasSizeGreaterThan(250).contains("año 6 de servicio");
+        // La boleta en PDF muestra una fila por año vencido.
+        assertThat(boletasPdf.generarPdfBoleta(liquidacion.getId(), diego.getId())).isNotEmpty();
     }
 
     private void generar(PeriodoPlanilla periodo) {
