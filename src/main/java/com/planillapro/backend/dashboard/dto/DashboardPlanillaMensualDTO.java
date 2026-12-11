@@ -16,4 +16,10 @@ public class DashboardPlanillaMensualDTO {
     private BigDecimal totalIngresos;
     private BigDecimal totalDescuentos;
     private BigDecimal totalNetoPagar;
+
+    // Neto a pagar del mes, separado por tipo de planilla.
+    private BigDecimal netoMensual;
+    private BigDecimal netoGratificacion;
+    private BigDecimal netoCts;
+    private BigDecimal netoOtros;
 }
