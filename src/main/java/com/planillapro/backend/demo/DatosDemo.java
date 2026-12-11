@@ -37,8 +37,9 @@ import com.planillapro.backend.vacacion.VacacionRepository;
 
 /**
  * Datos ficticios para la demo pública. Solo se activa con el perfil "demo"
- * (SPRING_PROFILES_ACTIVE=demo) y solo la primera vez: si la empresa demo ya existe, no hace nada.
- * Todas las personas y la empresa son inventadas.
+ * (SPRING_PROFILES_ACTIVE=demo). {@link ReinicioDemo} vacía la base en cada arranque, así que
+ * normalmente se cargan de nuevo cada vez; si la empresa demo ya existe, no hace nada.
+ * Todas las personas, la empresa, los DNI y los CUSPP son inventados.
  */
 @Component
 @Profile("demo")
@@ -136,8 +137,41 @@ public class DatosDemo implements ApplicationRunner {
         Trabajador ana = trabajador(empresa, "90000005", "Flores Vega", "Ana", "F", "Asistente administrativa",
                 "Administración", "2200", LocalDate.of(2026, 9, 16), "ONP", null, null, false);
 
+        // Datos para el T-Registro (Tablas 9 y 30 de SUNAT).
+        datosSunat(lucia, "EMPLEADO", "361002", "13", "DEMO00000001");   // Supervisor de ventas · universitaria completa
+        datosSunat(marco, "EMPLEADO", "575001", "07", null);             // Dependiente de tienda · secundaria completa
+        datosSunat(sofia, "EMPLEADO", "251003", "15", "DEMO00000003");   // Contador · titulado
+        datosSunat(jorge, "OBRERO", "421001", "07", "DEMO00000004");     // Almacenero · secundaria completa
+        datosSunat(ana, "EMPLEADO", "462001", "09", null);               // Auxiliar de oficina · técnica completa
+
+        // Cada año de servicio se goza dentro de su plazo (algunos en dos partes de 15 días),
+        // así la demo no muestra vacaciones vencidas. Quedan pendientes solo las del año en curso.
+        vacacion(empresa, lucia, "2022-08-01", "2022-08-15");
+        vacacion(empresa, lucia, "2023-01-09", "2023-01-23");
+        vacacion(empresa, lucia, "2023-07-03", "2023-08-01");
+        vacacion(empresa, lucia, "2024-07-15", "2024-07-29");
+        vacacion(empresa, lucia, "2025-01-06", "2025-01-20");
+        vacacion(empresa, lucia, "2025-07-14", "2025-08-12");
         vacacion(empresa, lucia, "2026-10-05", "2026-10-14");
+
+        vacacion(empresa, marco, "2025-02-03", "2025-03-04");
+        vacacion(empresa, marco, "2026-02-02", "2026-02-16");
+        vacacion(empresa, marco, "2026-07-06", "2026-07-20");
+
+        vacacion(empresa, sofia, "2021-01-04", "2021-02-02");
+        vacacion(empresa, sofia, "2022-01-03", "2022-02-01");
+        vacacion(empresa, sofia, "2023-01-02", "2023-01-31");
+        vacacion(empresa, sofia, "2024-01-02", "2024-01-31");
+        vacacion(empresa, sofia, "2025-01-06", "2025-02-04");
+        vacacion(empresa, sofia, "2026-01-05", "2026-01-19");
+        vacacion(empresa, sofia, "2026-04-06", "2026-04-20");
         vacacion(empresa, sofia, "2026-11-16", "2026-11-30");
+
+        // A Jorge le quedan 15 días que vencen el 31/01/2027: la lista muestra el aviso "por vencer".
+        vacacion(empresa, jorge, "2025-07-21", "2025-08-04");
+        vacacion(empresa, jorge, "2025-12-22", "2026-01-05");
+        vacacion(empresa, jorge, "2026-08-03", "2026-08-17");
+
         horasExtra(empresa, jorge, "2026-11-04", "2");
         horasExtra(empresa, jorge, "2026-11-11", "3");
         horasExtra(empresa, marco, "2026-11-20", "1.5");
@@ -186,6 +220,14 @@ public class DatosDemo implements ApplicationRunner {
         t.setTipoComisionAfp(comision);
         t.setTieneAsignacionFamiliar(hijos);
         return trabajadores.save(t);
+    }
+
+    private void datosSunat(Trabajador t, String categoria, String ocupacion, String educacion, String cuspp) {
+        t.setCategoriaOcupacional(categoria);
+        t.setOcupacionCodigo(ocupacion);
+        t.setSituacionEducativa(educacion);
+        t.setCuspp(cuspp);
+        trabajadores.save(t);
     }
 
     private PeriodoPlanilla mensual(Empresa empresa, int mes, String nombreMes) {
