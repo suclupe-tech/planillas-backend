@@ -11,7 +11,11 @@ import com.planillapro.backend.dashboard.dto.DashboardUltimaPlanillaDTO;
 import org.springframework.data.domain.PageRequest;
 import com.planillapro.backend.dashboard.dto.DashboardPlanillaMensualDTO;
 
+import com.planillapro.backend.planilla.TipoPlanilla;
+
 import java.time.Month;
+import java.time.YearMonth;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.TreeMap;
@@ -114,30 +118,43 @@ public class DashboardPlanillaService {
     public List<DashboardPlanillaMensualDTO> obtenerTotalesMensuales() {
         Long empresaId = authenticatedUserService.obtenerEmpresaIdActual();
 
-        Map<String, DashboardPlanillaMensualDTO> mapa = new TreeMap<>();
+        Map<YearMonth, DashboardPlanillaMensualDTO> mapa = new TreeMap<>();
 
         for (PeriodoPlanilla periodo : periodoPlanillaRepository.findByEmpresaId(empresaId)) {
-            Integer anio = periodo.getFechaInicio().getYear();
-            Integer mes = periodo.getFechaInicio().getMonthValue();
-
-            String clave = anio + "-" + String.format("%02d", mes);
-
-            DashboardPlanillaMensualDTO dto = mapa.getOrDefault(
-                    clave,
-                    crearDashboardMensualDTO(anio, mes)
+            YearMonth mesPago = mesDePago(periodo);
+            DashboardPlanillaMensualDTO dto = mapa.computeIfAbsent(
+                    mesPago,
+                    m -> crearDashboardMensualDTO(m.getYear(), m.getMonthValue())
             );
 
             ResumenPlanillaPeriodoDTO resumen =
                     detallePlanillaService.calcularResumenPeriodo(periodo.getId());
+            BigDecimal neto = resumen.getTotalNetoPagar();
 
             dto.setTotalIngresos(dto.getTotalIngresos().add(resumen.getTotalIngresos()));
             dto.setTotalDescuentos(dto.getTotalDescuentos().add(resumen.getTotalDescuentos()));
-            dto.setTotalNetoPagar(dto.getTotalNetoPagar().add(resumen.getTotalNetoPagar()));
+            dto.setTotalNetoPagar(dto.getTotalNetoPagar().add(neto));
 
-            mapa.put(clave, dto);
+            String tipo = periodo.getTipo() == null ? "" : periodo.getTipo().toUpperCase(Locale.ROOT);
+            switch (tipo) {
+                case TipoPlanilla.MENSUAL -> dto.setNetoMensual(dto.getNetoMensual().add(neto));
+                case TipoPlanilla.GRATIFICACION -> dto.setNetoGratificacion(dto.getNetoGratificacion().add(neto));
+                case TipoPlanilla.CTS -> dto.setNetoCts(dto.getNetoCts().add(neto));
+                default -> dto.setNetoOtros(dto.getNetoOtros().add(neto));
+            }
         }
 
         return new ArrayList<>(mapa.values());
+    }
+
+    /**
+     * Mes en que se paga la planilla. La CTS se deposita hasta el 15 del mes
+     * siguiente al cierre de su semestre (mayo y noviembre); las demás se pagan
+     * en el mes en que termina su periodo.
+     */
+    static YearMonth mesDePago(PeriodoPlanilla periodo) {
+        YearMonth fin = YearMonth.from(periodo.getFechaFin());
+        return TipoPlanilla.CTS.equalsIgnoreCase(periodo.getTipo()) ? fin.plusMonths(1) : fin;
     }
 
     private DashboardPlanillaMensualDTO crearDashboardMensualDTO(Integer anio, Integer mes) {
@@ -149,6 +166,10 @@ public class DashboardPlanillaService {
         dto.setTotalIngresos(BigDecimal.ZERO);
         dto.setTotalDescuentos(BigDecimal.ZERO);
         dto.setTotalNetoPagar(BigDecimal.ZERO);
+        dto.setNetoMensual(BigDecimal.ZERO);
+        dto.setNetoGratificacion(BigDecimal.ZERO);
+        dto.setNetoCts(BigDecimal.ZERO);
+        dto.setNetoOtros(BigDecimal.ZERO);
 
         return dto;
     }
