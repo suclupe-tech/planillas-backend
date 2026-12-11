@@ -1,4 +1,4 @@
-package com.planillapro.backend.planilla;
+package com.planillapro.backend.planilla.generacion;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -29,7 +29,7 @@ class ProrrateoSueldoTest {
     }
 
     private static int dias(PeriodoPlanilla p, Trabajador t) {
-        return DetallePlanillaService.calcularDiasLaborados(p, t);
+        return JornadaLaboral.diasLaborados(p, t);
     }
 
     @Test
@@ -48,7 +48,7 @@ class ProrrateoSueldoTest {
         int d = dias(mes(2027, 6), nuevo);
 
         assertThat(d).isEqualTo(15);
-        assertThat(DetallePlanillaService.sueldoProrrateado(new BigDecimal("2400"), d)).isEqualByComparingTo("1200.00");
+        assertThat(JornadaLaboral.sueldoProrrateado(new BigDecimal("2400"), d)).isEqualByComparingTo("1200.00");
     }
 
     @Test
@@ -58,7 +58,7 @@ class ProrrateoSueldoTest {
         int d = dias(mes(2027, 3), cesado);
 
         assertThat(d).isEqualTo(10);
-        assertThat(DetallePlanillaService.sueldoProrrateado(new BigDecimal("2500"), d)).isEqualByComparingTo("833.33");
+        assertThat(JornadaLaboral.sueldoProrrateado(new BigDecimal("2500"), d)).isEqualByComparingTo("833.33");
     }
 
     @Test
@@ -72,7 +72,7 @@ class ProrrateoSueldoTest {
     void mesDe31_ingresoElDia2_noPasaDe30() {
         Trabajador t = trabajador(LocalDate.of(2027, 1, 2), null);
 
-        assertThat(DetallePlanillaService.sueldoProrrateado(new BigDecimal("2400"), dias(mes(2027, 1), t)))
+        assertThat(JornadaLaboral.sueldoProrrateado(new BigDecimal("2400"), dias(mes(2027, 1), t)))
                 .isEqualByComparingTo("2400");
     }
 }

@@ -21,7 +21,7 @@ import com.planillapro.backend.periodo.PeriodoPlanilla;
 import com.planillapro.backend.periodo.PeriodoPlanillaRepository;
 import com.planillapro.backend.planilla.DetallePlanilla;
 import com.planillapro.backend.planilla.DetallePlanillaRepository;
-import com.planillapro.backend.planilla.DetallePlanillaService;
+import com.planillapro.backend.planilla.generacion.JornadaLaboral;
 import com.planillapro.backend.planilla.calculo.CalculadoraGratificacion;
 import com.planillapro.backend.planilla.calculo.CalculadoraHorasExtra;
 import com.planillapro.backend.security.AuthenticatedUserService;
@@ -40,18 +40,18 @@ public class PlameService {
 
     private final PeriodoPlanillaRepository periodoPlanillaRepository;
     private final DetallePlanillaRepository detallePlanillaRepository;
-    private final DetallePlanillaService detallePlanillaService;
+    private final JornadaLaboral jornadaLaboral;
     private final AuthenticatedUserService authenticatedUserService;
     private final PlanillasDelMes planillasDelMes;
 
     public PlameService(PeriodoPlanillaRepository periodoPlanillaRepository,
                         DetallePlanillaRepository detallePlanillaRepository,
-                        DetallePlanillaService detallePlanillaService,
+                        JornadaLaboral jornadaLaboral,
                         AuthenticatedUserService authenticatedUserService,
                         PlanillasDelMes planillasDelMes) {
         this.periodoPlanillaRepository = periodoPlanillaRepository;
         this.detallePlanillaRepository = detallePlanillaRepository;
-        this.detallePlanillaService = detallePlanillaService;
+        this.jornadaLaboral = jornadaLaboral;
         this.authenticatedUserService = authenticatedUserService;
         this.planillasDelMes = planillasDelMes;
     }
@@ -134,7 +134,7 @@ public class PlameService {
                 lineasRem.add(new ArchivoPlame.LineaRem(tipoDoc, doc, codigo, d.getMonto()));
 
                 if (esMensual && conJornada.add(t.getId())) {
-                    DetallePlanillaService.JornadaMes jornada = detallePlanillaService.jornadaMes(p, t);
+                    JornadaLaboral.JornadaMes jornada = jornadaLaboral.jornadaMes(p, t);
                     int ordinarios = BigDecimal.valueOf(jornada.diasTrabajo())
                             .multiply(jornada.parametros().jornadaDiariaHoras())
                             .multiply(BigDecimal.valueOf(60)).intValue();
@@ -166,7 +166,7 @@ public class PlameService {
     /** Horas extra: las dos primeras horas de cada día van al 25 % (0105) y el resto al 35 % (0106). */
     private List<ArchivoPlame.LineaRem> horasExtra(PeriodoPlanilla p, Trabajador t, String tipoDoc, String doc,
                                                    BigDecimal monto) {
-        DetallePlanillaService.JornadaMes jornada = detallePlanillaService.jornadaMes(p, t);
+        JornadaLaboral.JornadaMes jornada = jornadaLaboral.jornadaMes(p, t);
         CalculadoraHorasExtra.Resultado r = jornada.horasExtra();
         BigDecimal primerTramo = r.horasTramo1()
                 .multiply(BigDecimal.ONE.add(jornada.parametros().sobretasaPrimerTramo().movePointLeft(2)))

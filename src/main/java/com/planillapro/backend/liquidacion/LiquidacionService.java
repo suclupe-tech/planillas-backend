@@ -8,7 +8,10 @@ import org.springframework.transaction.annotation.Transactional;
 import com.planillapro.backend.liquidacion.dto.LiquidacionRequestDTO;
 import com.planillapro.backend.periodo.PeriodoPlanilla;
 import com.planillapro.backend.periodo.PeriodoPlanillaRepository;
+import com.planillapro.backend.planilla.BoletaPagoService;
 import com.planillapro.backend.planilla.DetallePlanillaService;
+import com.planillapro.backend.planilla.TipoPlanilla;
+import com.planillapro.backend.planilla.generacion.GeneradorLiquidacion;
 import com.planillapro.backend.planilla.dto.BoletaPagoTrabajadorDTO;
 import com.planillapro.backend.security.AuthenticatedUserService;
 import com.planillapro.backend.shared.exception.BusinessException;
@@ -29,6 +32,7 @@ public class LiquidacionService {
     private final PeriodoPlanillaRepository periodoPlanillaRepository;
     private final LiquidacionCeseRepository liquidacionCeseRepository;
     private final DetallePlanillaService detallePlanillaService;
+    private final BoletaPagoService boletaPagoService;
     private final AuthenticatedUserService authenticatedUserService;
     private final VacacionService vacacionService;
     private final VacacionRepository vacacionRepository;
@@ -38,6 +42,7 @@ public class LiquidacionService {
             PeriodoPlanillaRepository periodoPlanillaRepository,
             LiquidacionCeseRepository liquidacionCeseRepository,
             DetallePlanillaService detallePlanillaService,
+            BoletaPagoService boletaPagoService,
             AuthenticatedUserService authenticatedUserService,
             VacacionService vacacionService,
             VacacionRepository vacacionRepository
@@ -46,6 +51,7 @@ public class LiquidacionService {
         this.periodoPlanillaRepository = periodoPlanillaRepository;
         this.liquidacionCeseRepository = liquidacionCeseRepository;
         this.detallePlanillaService = detallePlanillaService;
+        this.boletaPagoService = boletaPagoService;
         this.authenticatedUserService = authenticatedUserService;
         this.vacacionService = vacacionService;
         this.vacacionRepository = vacacionRepository;
@@ -68,8 +74,8 @@ public class LiquidacionService {
             throw new BusinessException("La fecha de cese no puede ser anterior a la fecha de ingreso");
         }
 
-        boolean despidoArbitrario = DetallePlanillaService.DESPIDO_ARBITRARIO.equals(request.getMotivoCese());
-        boolean plazoFijo = DetallePlanillaService.PLAZO_FIJO.equals(trabajador.getTipoContrato());
+        boolean despidoArbitrario = GeneradorLiquidacion.DESPIDO_ARBITRARIO.equals(request.getMotivoCese());
+        boolean plazoFijo = GeneradorLiquidacion.PLAZO_FIJO.equals(trabajador.getTipoContrato());
         if (despidoArbitrario && plazoFijo && "GENERAL".equals(trabajador.getEmpresa().getRegimenLaboral())) {
             if (request.getFechaFinContrato() == null) {
                 throw new BusinessException("Indica la fecha de fin del contrato a plazo fijo para calcular la indemnización");
@@ -87,7 +93,7 @@ public class LiquidacionService {
         PeriodoPlanilla periodo = new PeriodoPlanilla();
         periodo.setEmpresa(trabajador.getEmpresa());
         periodo.setTrabajador(trabajador);
-        periodo.setTipo(DetallePlanillaService.TIPO_LIQUIDACION);
+        periodo.setTipo(TipoPlanilla.LIQUIDACION);
         periodo.setNombre(recortar("Liquidación " + trabajador.getApellidos() + ", " + trabajador.getNombres(), 120));
         periodo.setFechaInicio(trabajador.getFechaIngreso());
         periodo.setFechaFin(request.getFechaCese());
@@ -109,7 +115,7 @@ public class LiquidacionService {
 
         detallePlanillaService.generarPlanillaPeriodo(periodo.getId());
 
-        return detallePlanillaService.generarBoletaTrabajador(periodo.getId(), trabajadorId);
+        return boletaPagoService.generarBoletaTrabajador(periodo.getId(), trabajadorId);
     }
 
     private static String recortar(String texto, int max) {

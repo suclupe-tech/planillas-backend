@@ -10,7 +10,7 @@ import com.planillapro.backend.periodo.dto.PeriodoPlanillaRequestDTO;
 import com.planillapro.backend.periodo.dto.PeriodoPlanillaResponseDTO;
 import org.springframework.stereotype.Service;
 import com.planillapro.backend.planilla.AuditoriaPlanillaService;
-import com.planillapro.backend.planilla.DetallePlanillaService;
+import com.planillapro.backend.planilla.TipoPlanilla;
 import com.planillapro.backend.planilla.calculo.CalculadoraCts;
 import com.planillapro.backend.planilla.calculo.CalculadoraGratificacion;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,17 +62,17 @@ public class PeriodoPlanillaService {
         Empresa empresa = empresaRepository.findById(request.getEmpresaId())
                 .orElseThrow(() -> new ResourceNotFoundException("Empresa no encontrada"));
 
-        if (DetallePlanillaService.TIPO_GRATIFICACION.equalsIgnoreCase(request.getTipo())) {
+        if (TipoPlanilla.GRATIFICACION.equalsIgnoreCase(request.getTipo())) {
             // Se avisa al crear, y no recién al calcular, si la gratificación no corresponde.
             calculadoraGratificacion.validarRegimen(empresa.getRegimenLaboral());
             calculadoraGratificacion.validarSemestre(request.getFechaInicio(), request.getFechaFin());
         }
 
-        if (DetallePlanillaService.TIPO_LIQUIDACION.equalsIgnoreCase(request.getTipo())) {
+        if (TipoPlanilla.LIQUIDACION.equalsIgnoreCase(request.getTipo())) {
             throw new BusinessException("Las liquidaciones se crean desde la ficha del trabajador (cese)");
         }
 
-        if (DetallePlanillaService.TIPO_CTS.equalsIgnoreCase(request.getTipo())) {
+        if (TipoPlanilla.CTS.equalsIgnoreCase(request.getTipo())) {
             calculadoraCts.validarRegimen(empresa.getRegimenLaboral());
             calculadoraCts.validarSemestre(request.getFechaInicio(), request.getFechaFin());
         }

@@ -1,4 +1,4 @@
-package com.planillapro.backend.planilla;
+package com.planillapro.backend.planilla.generacion;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -38,7 +38,7 @@ class VacacionesEnPlanillaTest {
     @Test
     void soloCuentanLosDiasDentroDelMes() {
         // 20/12 – 10/01: en enero son 10 días
-        int dias = DetallePlanillaService.diasEnPeriodo(
+        int dias = JornadaLaboral.diasVacaciones(
                 List.of(vacacion("2026-12-20", "2027-01-10")), enero2027(), trabajador(null));
 
         assertThat(dias).isEqualTo(10);
@@ -46,7 +46,7 @@ class VacacionesEnPlanillaTest {
 
     @Test
     void noCuentanDespuesDelCese() {
-        int dias = DetallePlanillaService.diasEnPeriodo(
+        int dias = JornadaLaboral.diasVacaciones(
                 List.of(vacacion("2027-01-10", "2027-01-25")), enero2027(), trabajador(LocalDate.of(2027, 1, 15)));
 
         assertThat(dias).isEqualTo(6);
