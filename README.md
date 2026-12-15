@@ -4,7 +4,7 @@ Sistema web de planillas para empresas peruanas: calcula sueldos, aportes, grati
 
 Este repositorio es el **backend** (Spring Boot). El frontend (Angular) está en [planillapro-frontend](https://github.com/suclupe-tech/planillapro-frontend).
 
-**Demo en vivo:** https://planillapro.onrender.com — usa solo datos ficticios. Pídeme el acceso por mi [perfil de GitHub](https://github.com/suclupe-tech).
+**Demo en vivo:** https://planillapro.onrender.com — usa solo datos ficticios. En la pantalla de login pulsa **Entrar con la cuenta demo**; no necesitas pedir acceso. Si nadie la usó en los últimos 15 minutos, la primera carga tarda cerca de un minuto (plan gratuito de Render) y los datos vuelven a su estado inicial.
 
 > El plan gratuito de Render apaga el servidor tras 15 minutos sin uso: la primera carga puede tardar cerca de un minuto.
 
@@ -65,6 +65,10 @@ SPRING_PROFILES_ACTIVE=demo DEMO_PASSWORD=una-clave-de-10-o-mas ./mvnw spring-bo
 ```
 
 Ese perfil crea una empresa ficticia con 5 trabajadores y planillas de setiembre a diciembre, más una CTS y una gratificación. El usuario es `demo@planillapro.pe`.
+
+Con ese perfil:
+- `GET /api/demo/acceso` devuelve el usuario y la contraseña para que la pantalla de login los muestre. Sin el perfil, esa ruta no existe (404).
+- La base se vacía y se vuelve a cargar en cada arranque, salvo que tenga empresas que no sean la demo. `DEMO_REINICIAR=false` lo apaga.
 
 | Variable | Obligatoria | Default |
 |---|---|---|
