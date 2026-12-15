@@ -1,6 +1,6 @@
 # Referencia de la API
 
-Endpoints principales del backend. Todos (salvo `/api/auth/login` y `/api/health`) piden un token JWT en `Authorization: Bearer <token>`.
+Endpoints principales del backend. Todos (salvo `/api/auth/login`, `/api/health` y `/api/demo/acceso`, que solo existe con el perfil demo) piden un token JWT en `Authorization: Bearer <token>`.
 
 ---
 
