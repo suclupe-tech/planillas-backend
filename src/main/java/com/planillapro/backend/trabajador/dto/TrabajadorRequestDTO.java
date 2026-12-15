@@ -30,6 +30,8 @@ public class TrabajadorRequestDTO {
     @Size(max = 100, message = "Los apellidos no deben superar 100 caracteres")
     private String apellidos;
 
+    @NotNull(message = "La fecha de nacimiento es obligatoria")
+    @Past(message = "La fecha de nacimiento debe ser anterior a hoy")
     private LocalDate fechaNacimiento;
 
     @Size(max = 20, message = "El teléfono no debe superar 20 caracteres")
