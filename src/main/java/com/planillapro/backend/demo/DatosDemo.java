@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.planillapro.backend.asistencia.Asistencia;
 import com.planillapro.backend.asistencia.AsistenciaRepository;
 import com.planillapro.backend.concepto.ConceptoPlanillaRepository;
+import com.planillapro.backend.cumpleanos.CumpleanosService;
 import com.planillapro.backend.empresa.Empresa;
 import com.planillapro.backend.empresa.EmpresaRepository;
 import com.planillapro.backend.periodo.PeriodoPlanilla;
@@ -143,6 +144,14 @@ public class DatosDemo implements ApplicationRunner {
         datosSunat(sofia, "EMPLEADO", "251003", "15", "DEMO00000003");   // Contador · titulado
         datosSunat(jorge, "OBRERO", "421001", "07", "DEMO00000004");     // Almacenero · secundaria completa
         datosSunat(ana, "EMPLEADO", "462001", "09", null);               // Auxiliar de oficina · técnica completa
+
+        // Cumpleaños relativos al día del arranque (hora de Perú), para que la campana siempre muestre algo:
+        // Ana cumple hoy y Marco en 3 días. Edades múltiplos de 4 para que un 29 de febrero también funcione.
+        LocalDate hoy = LocalDate.now(CumpleanosService.ZONA_PERU);
+        ana.setFechaNacimiento(hoy.minusYears(28));
+        marco.setFechaNacimiento(hoy.plusDays(3).minusYears(32));
+        trabajadores.save(ana);
+        trabajadores.save(marco);
 
         // Cada año de servicio se goza dentro de su plazo (algunos en dos partes de 15 días),
         // así la demo no muestra vacaciones vencidas. Quedan pendientes solo las del año en curso.

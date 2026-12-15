@@ -457,3 +457,10 @@ git add .
 git commit -m "mensaje del cambio"
 git push
 ```
+## Cumpleaños
+
+```
+GET /api/cumpleanos?dias=7
+```
+
+Trabajadores activos de la empresa del usuario que cumplen años hoy o en los próximos `dias` (máximo 31), en hora de Perú. Solo para los roles `ADMIN_EMPRESA` y `RRHH`. Cada elemento trae nombres, apellidos, área, cargo, fecha, `diasFaltantes` (0 = hoy) y la edad que cumple.
