@@ -412,6 +412,8 @@ public class DetallePlanillaService {
         if (!concepto.esManual()) {
             String detalle = switch (concepto.getCodigo()) {
                 case CalculadoraHorasExtra.HORAS_EXTRA -> "Las horas extra se pagan desde el registro de asistencia.";
+                case CalculadoraHorasExtra.TRABAJO_DESCANSO ->
+                        "El trabajo en día de descanso se paga desde el registro de asistencia.";
                 case GeneradorMensual.SUELDO_BASICO -> "El sueldo básico se toma de la ficha del trabajador y los días laborados.";
                 case GeneradorMensual.REMUNERACION_VACACIONAL -> "Las vacaciones se pagan desde el registro de vacaciones del trabajador.";
                 case IndemnizacionVacacional.CODIGO -> "La indemnización vacacional se calcula desde el registro de vacaciones.";

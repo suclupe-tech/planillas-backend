@@ -31,6 +31,8 @@ public class Asistencia {
 
     private BigDecimal horasTrabajadas;
     private BigDecimal horasExtra;
+    /** Horas en el día de descanso: se pagan aparte, con sobretasa del 100 %. */
+    private BigDecimal horasDescanso;
 
     private String estado;
     private String observacion;
@@ -48,6 +50,10 @@ public class Asistencia {
 
         if (this.horasExtra == null) {
             this.horasExtra = BigDecimal.ZERO;
+        }
+
+        if (this.horasDescanso == null) {
+            this.horasDescanso = BigDecimal.ZERO;
         }
     }
 
@@ -114,6 +120,14 @@ public class Asistencia {
 
     public void setHorasExtra(BigDecimal horasExtra) {
         this.horasExtra = horasExtra;
+    }
+
+    public BigDecimal getHorasDescanso() {
+        return horasDescanso;
+    }
+
+    public void setHorasDescanso(BigDecimal horasDescanso) {
+        this.horasDescanso = horasDescanso;
     }
 
     public String getEstado() {

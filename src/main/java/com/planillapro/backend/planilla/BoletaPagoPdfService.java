@@ -454,6 +454,7 @@ public class BoletaPagoPdfService {
             return List.of();
         }
         boolean mostrar = ("HORAS_EXTRA".equals(linea.getConceptoCodigo()) && obs.contains(" h al "))
+                || ("TRABAJO_DESCANSO".equals(linea.getConceptoCodigo()) && obs.contains(" h en día de descanso"))
                 || ("SUELDO_BASICO".equals(linea.getConceptoCodigo()) && obs.endsWith(" días"))
                 || (("CTS".equals(linea.getConceptoCodigo()) || "CTS_TRUNCA".equals(linea.getConceptoCodigo()))
                         && obs.startsWith("Sueldo "))

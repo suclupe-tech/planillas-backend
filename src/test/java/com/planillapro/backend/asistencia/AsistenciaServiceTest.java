@@ -169,13 +169,23 @@ class AsistenciaServiceTest {
     }
 
     @Test
-    void diaDeDescansoTrabajadoEsTodoHorasExtra() {
+    void diaDeDescansoTrabajadoNoEsHoraExtraSinoTrabajoEnDescanso() {
         DiaHorarioDTO domingo = HorarioEmpresaService.diaPorDefecto(7);
 
         BigDecimal[] horas = AsistenciaService.calcularHoras(LocalTime.of(8, 0), LocalTime.of(13, 0), domingo);
 
         assertThat(horas[0]).isEqualByComparingTo("5.00");
-        assertThat(horas[1]).isEqualByComparingTo("5.00");
+        assertThat(horas[1]).isEqualByComparingTo("0");
+        assertThat(horas[2]).isEqualByComparingTo("5.00");
+    }
+
+    @Test
+    void diaLaborableNoTieneHorasDeDescanso() {
+        BigDecimal[] horas = AsistenciaService.calcularHoras(
+                LocalTime.of(8, 0), LocalTime.of(19, 0), HorarioEmpresaService.diaPorDefecto(1));
+
+        assertThat(horas[1]).isEqualByComparingTo("2.00");
+        assertThat(horas[2]).isEqualByComparingTo("0");
     }
 
     private AsistenciaRequestDTO request(Long empresaId, Long trabajadorId) {

@@ -64,4 +64,28 @@ class CalculadoraHorasExtraTest {
 
         assertThat(r.monto()).isEqualByComparingTo("0");
     }
+
+    @Test
+    void trabajoEnDescanso_pagaDobleValorHora() {
+        // 2400 / 30 / 8 = 10 por hora → 5 h × 10 × 2 (sobretasa 100 %) = 100.00
+        BigDecimal monto = calculadora.calcularDescanso(
+                new BigDecimal("2400"), new BigDecimal("5"), new BigDecimal("100"), parametros);
+
+        assertThat(monto).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void trabajoEnDescanso_noSeRepartePorTramos() {
+        // 8 h en descanso: no hay 2 h al 25 % + 6 h al 35 %; las 8 h van al 100 % → 160.00
+        BigDecimal monto = calculadora.calcularDescanso(
+                new BigDecimal("2400"), new BigDecimal("8"), new BigDecimal("100"), parametros);
+
+        assertThat(monto).isEqualByComparingTo("160.00");
+    }
+
+    @Test
+    void sinHorasEnDescanso_noPagaNada() {
+        assertThat(calculadora.calcularDescanso(new BigDecimal("2400"), BigDecimal.ZERO,
+                new BigDecimal("100"), parametros)).isEqualByComparingTo("0");
+    }
 }

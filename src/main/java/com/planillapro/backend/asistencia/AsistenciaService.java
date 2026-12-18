@@ -169,6 +169,7 @@ public class AsistenciaService {
         ) {
             asistencia.setHorasTrabajadas(BigDecimal.ZERO);
             asistencia.setHorasExtra(BigDecimal.ZERO);
+            asistencia.setHorasDescanso(BigDecimal.ZERO);
             return;
         }
 
@@ -176,17 +177,16 @@ public class AsistenciaService {
 
         BigDecimal[] horas = calcularHoras(
                 asistencia.getHoraEntrada(), asistencia.getHoraSalida(), dia);
-        BigDecimal horasTrabajadas = horas[0];
-        BigDecimal horasExtra = horas[1];
-
-        asistencia.setHorasTrabajadas(horasTrabajadas);
-        asistencia.setHorasExtra(horasExtra);
+        asistencia.setHorasTrabajadas(horas[0]);
+        asistencia.setHorasExtra(horas[1]);
+        asistencia.setHorasDescanso(horas[2]);
     }
 
     /**
-     * Horas trabajadas y horas extra de un día según el horario de la empresa:
-     * se descuenta el refrigerio de ese día y lo que pase de su jornada es extra.
-     * En un día de descanso (jornada 0) todo lo trabajado es extra.
+     * Horas de un día según el horario de la empresa: {trabajadas, extra, en día de descanso}.
+     * Se descuenta el refrigerio de ese día y lo que pase de su jornada es extra.
+     * En un día de descanso (jornada 0) lo trabajado no es sobretiempo sino trabajo en día
+     * de descanso, que se paga aparte con sobretasa del 100 % (D.Leg. 713, art. 3).
      */
     static BigDecimal[] calcularHoras(LocalTime entrada, LocalTime salida, DiaHorarioDTO dia) {
         long minutosTrabajados = Duration.between(entrada, salida).toMinutes() - dia.minutosRefrigerio();
@@ -198,11 +198,17 @@ public class AsistenciaService {
         BigDecimal horasTrabajadas = BigDecimal.valueOf(minutosTrabajados)
                 .divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP);
 
+        BigDecimal cero = BigDecimal.ZERO.setScale(2);
+
+        if (dia.horasJornada().signum() == 0) {
+            return new BigDecimal[]{horasTrabajadas, cero, horasTrabajadas};
+        }
+
         BigDecimal horasExtra = horasTrabajadas.compareTo(dia.horasJornada()) > 0
                 ? horasTrabajadas.subtract(dia.horasJornada())
                 : BigDecimal.ZERO;
 
-        return new BigDecimal[]{horasTrabajadas, horasExtra.setScale(2, RoundingMode.HALF_UP)};
+        return new BigDecimal[]{horasTrabajadas, horasExtra.setScale(2, RoundingMode.HALF_UP), cero};
     }
 
     private AsistenciaResponseDTO convertirAResponse(Asistencia asistencia) {
@@ -235,6 +241,7 @@ public class AsistenciaService {
         response.setHoraSalida(asistencia.getHoraSalida());
         response.setHorasTrabajadas(asistencia.getHorasTrabajadas());
         response.setHorasExtra(asistencia.getHorasExtra());
+        response.setHorasDescanso(asistencia.getHorasDescanso());
         response.setEstado(asistencia.getEstado());
         response.setObservacion(asistencia.getObservacion());
 

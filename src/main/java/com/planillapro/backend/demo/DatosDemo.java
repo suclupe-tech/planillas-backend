@@ -184,6 +184,8 @@ public class DatosDemo implements ApplicationRunner {
         horasExtra(empresa, jorge, "2026-11-04", "2");
         horasExtra(empresa, jorge, "2026-11-11", "3");
         horasExtra(empresa, marco, "2026-11-20", "1.5");
+        // Marco trabajó el domingo 15/11 de 8:00 a 13:00: se paga aparte, al 100 %.
+        trabajoDescanso(empresa, marco, "2026-11-15");
 
         PeriodoPlanilla setiembre = mensual(empresa, 9, "Setiembre");
         PeriodoPlanilla octubre = mensual(empresa, 10, "Octubre");
@@ -284,6 +286,20 @@ public class DatosDemo implements ApplicationRunner {
         a.setHoraSalida(LocalTime.of(17, 0).plusMinutes((long) (Double.parseDouble(horas) * 60)));
         a.setHorasTrabajadas(new BigDecimal("8").add(new BigDecimal(horas)));
         a.setHorasExtra(new BigDecimal(horas));
+        a.setEstado("ASISTIO");
+        asistencias.save(a);
+    }
+
+    private void trabajoDescanso(Empresa empresa, Trabajador t, String fecha) {
+        Asistencia a = new Asistencia();
+        a.setEmpresaId(empresa.getId());
+        a.setTrabajadorId(t.getId());
+        a.setFecha(LocalDate.parse(fecha));
+        a.setHoraEntrada(LocalTime.of(8, 0));
+        a.setHoraSalida(LocalTime.of(13, 0));
+        a.setHorasTrabajadas(new BigDecimal("5"));
+        a.setHorasExtra(BigDecimal.ZERO);
+        a.setHorasDescanso(new BigDecimal("5"));
         a.setEstado("ASISTIO");
         asistencias.save(a);
     }
