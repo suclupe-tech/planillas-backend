@@ -37,6 +37,8 @@ public class ImportacionZlinkService {
     static final String SIN_TRABAJADOR = "SIN_TRABAJADOR";
     static final String ERROR = "ERROR";
 
+    private static final BigDecimal[] SIN_HORAS = {BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO};
+
     private static final long TAMANO_MAXIMO = 5L * 1024 * 1024;
 
     private final AsistenciaRepository asistenciaRepository;
@@ -74,30 +76,31 @@ public class ImportacionZlinkService {
         List<ImportacionZlinkDTO.Fila> resultado = new ArrayList<>();
         int nuevas = 0, unaMarca = 0, ya = 0, sin = 0, errores = 0, guardadas = 0;
         BigDecimal totalExtra = BigDecimal.ZERO;
+        BigDecimal totalDescanso = BigDecimal.ZERO;
 
         for (LectorZlink.Fila f : filas) {
             if (f.error() != null) {
-                resultado.add(fila(f, null, null, null, null, ERROR, f.error()));
+                resultado.add(fila(f, null, null, null, ERROR, f.error()));
                 errores++;
                 continue;
             }
 
             Trabajador t = porCodigo.get(f.codigo());
             if (t == null) {
-                resultado.add(fila(f, null, null, null, null, SIN_TRABAJADOR,
+                resultado.add(fila(f, null, null, null, SIN_TRABAJADOR,
                         "Asigna el código " + f.codigo() + " a un trabajador en Trabajadores"));
                 sin++;
                 continue;
             }
 
             if (!vistas.add(f.codigo() + "|" + f.fecha())) {
-                resultado.add(fila(f, t, null, null, null, ERROR, "Fila repetida en el archivo"));
+                resultado.add(fila(f, t, null, null, ERROR, "Fila repetida en el archivo"));
                 errores++;
                 continue;
             }
 
             if (asistenciaRepository.existsByTrabajadorIdAndFecha(t.getId(), f.fecha())) {
-                resultado.add(fila(f, t, null, null, null, YA_REGISTRADA, "Ya tiene asistencia ese día; no se modifica"));
+                resultado.add(fila(f, t, null, null, YA_REGISTRADA, "Ya tiene asistencia ese día; no se modifica"));
                 ya++;
                 continue;
             }
@@ -115,8 +118,9 @@ public class ImportacionZlinkService {
             if (una) {
                 a.setHorasTrabajadas(BigDecimal.ZERO);
                 a.setHorasExtra(BigDecimal.ZERO);
+                a.setHorasDescanso(BigDecimal.ZERO);
                 a.setObservacion("Importado de Zlink: una sola marcación, falta la salida");
-                resultado.add(fila(f, t, null, BigDecimal.ZERO, BigDecimal.ZERO, UNA_MARCA,
+                resultado.add(fila(f, t, null, SIN_HORAS, UNA_MARCA,
                         "Una sola marcación: se guarda la entrada y la salida queda pendiente"));
                 unaMarca++;
             } else {
@@ -125,9 +129,11 @@ public class ImportacionZlinkService {
                 a.setHoraSalida(f.ultima());
                 a.setHorasTrabajadas(horas[0]);
                 a.setHorasExtra(horas[1]);
+                a.setHorasDescanso(horas[2]);
                 a.setObservacion("Importado de Zlink");
-                resultado.add(fila(f, t, f.ultima(), horas[0], horas[1], NUEVA, null));
+                resultado.add(fila(f, t, f.ultima(), horas, NUEVA, null));
                 totalExtra = totalExtra.add(horas[1]);
+                totalDescanso = totalDescanso.add(horas[2]);
                 nuevas++;
             }
 
@@ -138,18 +144,19 @@ public class ImportacionZlinkService {
         }
 
         return new ImportacionZlinkDTO(filas.size(), nuevas, unaMarca, ya, sin, errores, guardadas,
-                totalExtra, resultado);
+                totalExtra, totalDescanso, resultado);
     }
 
     private ImportacionZlinkDTO.Fila fila(LectorZlink.Fila f, Trabajador t, LocalTime salida,
-                                         BigDecimal trabajadas, BigDecimal extra, String estado, String detalle) {
+                                         BigDecimal[] horas, String estado, String detalle) {
         LocalDate fecha = f.fecha();
         return new ImportacionZlinkDTO.Fila(
                 f.numero(), f.codigo(), f.nombre(),
                 t == null ? null : t.getId(),
                 t == null ? null : t.getNombres() + " " + t.getApellidos(),
                 fecha, f.primera(), salida != null || UNA_MARCA.equals(estado) ? salida : f.ultima(),
-                trabajadas, extra, estado, detalle);
+                horas == null ? null : horas[0], horas == null ? null : horas[1],
+                horas == null ? null : horas[2], estado, detalle);
     }
 
     private List<LectorZlink.Fila> leer(MultipartFile archivo) {

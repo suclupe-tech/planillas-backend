@@ -18,6 +18,7 @@ public record ImportacionZlinkDTO(
         int errores,
         int guardadas,
         BigDecimal horasExtra,
+        BigDecimal horasDescanso,
         List<Fila> filas
 ) {
 
@@ -36,6 +37,7 @@ public record ImportacionZlinkDTO(
             LocalTime salida,
             BigDecimal horasTrabajadas,
             BigDecimal horasExtra,
+            BigDecimal horasDescanso,
             String estado,
             String detalle
     ) {

@@ -130,15 +130,29 @@ public class JornadaLaboral {
 
     /** Horas extra de cada día del periodo, solo dentro del tiempo en que el trabajador estuvo contratado. */
     public List<BigDecimal> horasExtraPorDia(PeriodoPlanilla periodo, Trabajador trabajador) {
+        return asistenciasContratado(periodo, trabajador).stream()
+                .map(Asistencia::getHorasExtra)
+                .filter(Objects::nonNull)
+                .filter(h -> h.signum() > 0)
+                .toList();
+    }
+
+    /** Horas trabajadas en días de descanso dentro del periodo y del tiempo contratado. */
+    public BigDecimal horasDescanso(PeriodoPlanilla periodo, Trabajador trabajador) {
+        return asistenciasContratado(periodo, trabajador).stream()
+                .map(Asistencia::getHorasDescanso)
+                .filter(Objects::nonNull)
+                .filter(h -> h.signum() > 0)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private List<Asistencia> asistenciasContratado(PeriodoPlanilla periodo, Trabajador trabajador) {
         return asistenciaRepository
                 .findByTrabajadorIdAndFechaBetweenOrderByFechaDesc(
                         trabajador.getId(), periodo.getFechaInicio(), periodo.getFechaFin())
                 .stream()
                 .filter(a -> trabajador.getFechaIngreso() == null || !a.getFecha().isBefore(trabajador.getFechaIngreso()))
                 .filter(a -> trabajador.getFechaCese() == null || !a.getFecha().isAfter(trabajador.getFechaCese()))
-                .map(Asistencia::getHorasExtra)
-                .filter(Objects::nonNull)
-                .filter(h -> h.signum() > 0)
                 .toList();
     }
 }

@@ -81,8 +81,13 @@ lunes a sábado 8 h con 60 min de refrigerio y domingo de descanso.
 y `advertencia` cuando la suma pasa de 48 horas.
 
 Las horas extra de asistencia se calculan con este horario: horas trabajadas
-(salida − entrada − refrigerio del día) menos la jornada de ese día. En un día de
-descanso todo lo trabajado es extra.
+(salida − entrada − refrigerio del día) menos la jornada de ese día. Lo trabajado
+en un día de descanso no es hora extra: se guarda en `horasDescanso` y la planilla
+mensual lo paga con el concepto `TRABAJO_DESCANSO` (PLAME 0107) con sobretasa del
+100 % (D.Leg. 713, art. 3; parámetro `DESCANSO_SOBRETASA`): horas × valor hora × 2,
+con valor hora = remuneración / 30 / jornada diaria. Paga AFP/ONP, EsSalud y renta
+de quinta. Si el trabajador recibió otro día de descanso a cambio (descanso
+sustitutorio) no corresponde la sobretasa: hoy el sistema no lo distingue.
 
 ---
 
@@ -234,7 +239,7 @@ Reglas:
   - ONP, o AFP desglosada en aporte obligatorio, prima de seguro (con tope) y comisión.
   - EsSalud como aporte del empleador (base mínima: RMV).
 - Los ingresos registrados a mano (horas extra, bonificaciones) entran en la base según los indicadores de su concepto.
-- También calcula renta de 5ta categoría, vacaciones, horas extra y los regímenes de micro y pequeña empresa. Gratificación, CTS y liquidación tienen sus propios tipos de planilla.
+- También calcula renta de 5ta categoría, vacaciones, horas extra, trabajo en día de descanso y los regímenes de micro y pequeña empresa. Gratificación, CTS y liquidación tienen sus propios tipos de planilla.
 
 ---
 

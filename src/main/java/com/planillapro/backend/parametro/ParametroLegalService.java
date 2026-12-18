@@ -28,6 +28,7 @@ public class ParametroLegalService {
     public static final String HORAS_EXTRA_SOBRETASA_SEGUNDO_TRAMO = "HORAS_EXTRA_SOBRETASA_SEGUNDO_TRAMO";
     public static final String HORAS_EXTRA_HORAS_PRIMER_TRAMO = "HORAS_EXTRA_HORAS_PRIMER_TRAMO";
     public static final String JORNADA_DIARIA_HORAS = "JORNADA_DIARIA_HORAS";
+    public static final String DESCANSO_SOBRETASA = "DESCANSO_SOBRETASA";
 
     private final ParametroLegalRepository parametroLegalRepository;
 

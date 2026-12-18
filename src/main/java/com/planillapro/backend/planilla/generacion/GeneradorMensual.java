@@ -55,6 +55,7 @@ public class GeneradorMensual implements GeneradorPlanilla {
     static {
         Set<String> codigos = new HashSet<>(CalculadoraPlanilla.CONCEPTOS_AUTOMATICOS);
         codigos.add(CalculadoraHorasExtra.HORAS_EXTRA);
+        codigos.add(CalculadoraHorasExtra.TRABAJO_DESCANSO);
         codigos.add(SUELDO_BASICO);
         codigos.add(REMUNERACION_VACACIONAL);
         codigos.add(IndemnizacionVacacional.CODIGO);
@@ -212,6 +213,15 @@ public class GeneradorMensual implements GeneradorPlanilla {
                     remuneracionMensual, jornada.horasExtraPorDia(periodo, trabajador), parametrosHorasExtra);
             BigDecimal montoHorasExtra = horasExtra.monto();
 
+            // 1b. Trabajo en día de descanso: va aparte de las horas extra, con sobretasa del 100 %.
+            BigDecimal horasDescanso = jornada.horasDescanso(periodo, trabajador);
+            BigDecimal sobretasaDescanso = horasDescanso.signum() > 0 ? parametros.sobretasaDescanso(fecha) : null;
+            BigDecimal montoDescanso = horasDescanso.signum() > 0
+                    ? calculadoraHorasExtra.calcularDescanso(remuneracionMensual, horasDescanso,
+                            sobretasaDescanso, parametrosHorasExtra)
+                    : BigDecimal.ZERO;
+            ConceptoPlanilla conceptoDescanso = conceptos.get(CalculadoraHorasExtra.TRABAJO_DESCANSO);
+
             // 2. AFP/ONP, EsSalud y asignación familiar sobre los ingresos + horas extra.
             DatosTrabajadorCalculo datos = new DatosTrabajadorCalculo(
                     regimenLaboral,
@@ -222,11 +232,15 @@ public class GeneradorMensual implements GeneradorPlanilla {
                     sumarIngresosManuales(detalles, ConceptoPlanilla::getAfectaAfpOnp)
                             .add(Montos.afecto(conceptoSueldo.getAfectaAfpOnp(), sueldo))
                             .add(Montos.afecto(conceptoVacaciones.getAfectaAfpOnp(), remuneracionVacacional))
-                            .add(Montos.afecto(conceptoHorasExtra.getAfectaAfpOnp(), montoHorasExtra)),
+                            .add(Montos.afecto(conceptoHorasExtra.getAfectaAfpOnp(), montoHorasExtra))
+                            .add(montoDescanso.signum() > 0
+                                    ? Montos.afecto(conceptoDescanso.getAfectaAfpOnp(), montoDescanso) : BigDecimal.ZERO),
                     sumarIngresosManuales(detalles, ConceptoPlanilla::getAfectaEssalud)
                             .add(Montos.afecto(conceptoSueldo.getAfectaEssalud(), sueldo))
                             .add(Montos.afecto(conceptoVacaciones.getAfectaEssalud(), remuneracionVacacional))
                             .add(Montos.afecto(conceptoHorasExtra.getAfectaEssalud(), montoHorasExtra))
+                            .add(montoDescanso.signum() > 0
+                                    ? Montos.afecto(conceptoDescanso.getAfectaEssalud(), montoDescanso) : BigDecimal.ZERO)
             );
 
             List<LineaCalculo> lineas = new ArrayList<>();
@@ -241,6 +255,10 @@ public class GeneradorMensual implements GeneradorPlanilla {
             if (montoHorasExtra.signum() > 0) {
                 lineas.add(new LineaCalculo(CalculadoraHorasExtra.HORAS_EXTRA, montoHorasExtra,
                         descripcionHorasExtra(horasExtra, parametrosHorasExtra)));
+            }
+            if (montoDescanso.signum() > 0) {
+                lineas.add(new LineaCalculo(CalculadoraHorasExtra.TRABAJO_DESCANSO, montoDescanso,
+                        descripcionDescanso(horasDescanso, sobretasaDescanso)));
             }
             // 3. Indemnización vacacional de los años que vencieron en este mes (no paga aportes).
             //    Si cesa dentro de este mes o antes, la paga la liquidación.
@@ -380,6 +398,10 @@ public class GeneradorMensual implements GeneradorPlanilla {
             texto.append(numero(r.horasTramo2())).append(" h al ").append(numero(p.sobretasaSegundoTramo())).append("%");
         }
         return texto.toString();
+    }
+
+    static String descripcionDescanso(BigDecimal horas, BigDecimal sobretasa) {
+        return numero(horas) + " h en día de descanso al " + numero(sobretasa) + "%";
     }
 
     private static String numero(BigDecimal valor) {
