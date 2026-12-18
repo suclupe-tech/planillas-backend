@@ -71,6 +71,8 @@ public class TrabajadorService {
         aplicarDatosPrevisionales(trabajador, request);
         aplicarDatosTRegistro(trabajador, request);
 
+        aplicarCodigoMarcacion(trabajador, request.getEmpresaId(), request.getCodigoMarcacion());
+
         Trabajador trabajadorGuardado = trabajadorRepository.save(trabajador);
 
         return convertirAResponse(trabajadorGuardado);
@@ -153,6 +155,8 @@ public class TrabajadorService {
         trabajador.setSueldoBase(request.getSueldoBase());
         aplicarDatosPrevisionales(trabajador, request);
         aplicarDatosTRegistro(trabajador, request);
+
+        aplicarCodigoMarcacion(trabajador, request.getEmpresaId(), request.getCodigoMarcacion());
 
         Trabajador trabajadorActualizado = trabajadorRepository.save(trabajador);
 
@@ -280,6 +284,7 @@ public class TrabajadorService {
         response.setApellidos(trabajador.getApellidos());
 
         response.setFechaNacimiento(trabajador.getFechaNacimiento());
+        response.setCodigoMarcacion(trabajador.getCodigoMarcacion());
         response.setTelefono(trabajador.getTelefono());
         response.setEmail(trabajador.getEmail());
         response.setDireccion(trabajador.getDireccion());
@@ -317,5 +322,21 @@ public class TrabajadorService {
         response.setUpdatedAt(trabajador.getUpdatedAt());
 
         return response;
+    }
+
+    /** El código de marcación es opcional pero no puede repetirse dentro de la empresa. */
+    private void aplicarCodigoMarcacion(Trabajador trabajador, Long empresaId, String codigo) {
+        String limpio = codigo == null || codigo.isBlank() ? null : codigo.trim();
+
+        if (limpio != null) {
+            trabajadorRepository.findByEmpresaIdAndCodigoMarcacion(empresaId, limpio)
+                    .filter(otro -> !otro.getId().equals(trabajador.getId()))
+                    .ifPresent(otro -> {
+                        throw new BusinessException("El código de marcación " + limpio
+                                + " ya está asignado a " + otro.getNombres() + " " + otro.getApellidos());
+                    });
+        }
+
+        trabajador.setCodigoMarcacion(limpio);
     }
 }

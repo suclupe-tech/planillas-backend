@@ -46,6 +46,10 @@ public class Trabajador {
     @Column(name = "fecha_nacimiento")
     private LocalDate fechaNacimiento;
 
+    /** Código del trabajador en el reloj de asistencia (ZKBio Zlink: "ID de persona"). */
+    @Column(name = "codigo_marcacion", length = 20)
+    private String codigoMarcacion;
+
     @Column(name = "telefono", length = 20)
     private String telefono;
 

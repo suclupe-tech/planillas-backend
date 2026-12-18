@@ -34,6 +34,10 @@ public class TrabajadorRequestDTO {
     @Past(message = "La fecha de nacimiento debe ser anterior a hoy")
     private LocalDate fechaNacimiento;
 
+    @Size(max = 20, message = "El código de marcación no debe superar 20 caracteres")
+    @Pattern(regexp = "^[A-Za-z0-9]*$", message = "El código de marcación solo admite letras y números")
+    private String codigoMarcacion;
+
     @Size(max = 20, message = "El teléfono no debe superar 20 caracteres")
     private String telefono;
 

@@ -23,6 +23,7 @@ public class TrabajadorResponseDTO {
     private String apellidos;
 
     private LocalDate fechaNacimiento;
+    private String codigoMarcacion;
     private String telefono;
     private String email;
     private String direccion;
