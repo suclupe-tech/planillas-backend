@@ -215,6 +215,7 @@ public class DatosDemo implements ApplicationRunner {
         t.setEmpresa(empresa);
         t.setTipoDocumento("DNI");
         t.setNumeroDocumento(dni);
+        t.setCodigoMarcacion("1000" + dni.substring(6));
         t.setApellidos(apellidos);
         t.setNombres(nombres);
         t.setSexo(sexo);

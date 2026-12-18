@@ -492,3 +492,27 @@ GET /api/cumpleanos?dias=7
 ```
 
 Trabajadores activos de la empresa del usuario que cumplen años hoy o en los próximos `dias` (máximo 31), en hora de Perú. Solo para los roles `ADMIN_EMPRESA` y `RRHH`. Cada elemento trae nombres, apellidos, área, cargo, fecha, `diasFaltantes` (0 = hoy) y la edad que cumple.
+
+## Importar marcaciones de ZKBio Zlink
+
+```http
+POST /api/asistencias/importar-zlink/vista-previa?empresaId={id}   (multipart, campo "archivo")
+POST /api/asistencias/importar-zlink?empresaId={id}                (multipart, campo "archivo")
+```
+
+Lee el reporte **"Primero y último"** exportado desde ZKBio Zlink (.xlsx). Las columnas se
+reconocen por su título: `ID de persona`, `Fecha`, `Primera perforación`, `Última perforación`
+(y opcionalmente `Nombre de la persona` y `Número de perforaciones`).
+
+Cada fila se une al trabajador cuyo **código de marcación** coincide con el `ID de persona`
+(campo `codigoMarcacion` del trabajador, único por empresa). Estados por fila:
+
+| Estado | Qué pasa al importar |
+| --- | --- |
+| `NUEVA` | Se guarda con horas calculadas según el horario de la empresa |
+| `UNA_MARCA` | Se guarda solo la entrada, 0 horas, con observación para completar la salida |
+| `YA_REGISTRADA` | Se omite: nunca se pisa una asistencia existente |
+| `SIN_TRABAJADOR` | Se omite: ningún trabajador tiene ese código |
+| `ERROR` | Se omite: fecha u hora ilegible, o fila repetida |
+
+La vista previa no guarda nada. Máximo 5 MB y 10 000 filas. Permisos: SUPER_ADMIN, ADMIN_EMPRESA, RRHH.

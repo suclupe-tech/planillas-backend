@@ -117,6 +117,31 @@ class TrabajadorServiceTest {
         assertThat(response.getTieneAsignacionFamiliar()).isTrue();
     }
 
+    @Test
+    void codigoDeMarcacionRepetidoEnLaEmpresaEsRechazado() {
+        Trabajador otro = trabajadorEnAfp();
+        otro.setId(8L);
+        when(trabajadorRepository.findByEmpresaIdAndCodigoMarcacion(1L, "000101")).thenReturn(Optional.of(otro));
+
+        TrabajadorRequestDTO request = request();
+        request.setCodigoMarcacion(" 000101 ");
+
+        assertThatThrownBy(() -> trabajadorService.crear(request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("000101");
+        verify(trabajadorRepository, never()).save(any());
+    }
+
+    @Test
+    void codigoDeMarcacionSeGuardaSinEspaciosYVacioQuedaNulo() {
+        TrabajadorRequestDTO request = request();
+        request.setCodigoMarcacion(" 000101 ");
+        assertThat(trabajadorService.crear(request).getCodigoMarcacion()).isEqualTo("000101");
+
+        request.setCodigoMarcacion("  ");
+        assertThat(trabajadorService.crear(request).getCodigoMarcacion()).isNull();
+    }
+
     private TrabajadorRequestDTO request() {
         TrabajadorRequestDTO request = new TrabajadorRequestDTO();
         request.setEmpresaId(1L);

@@ -21,5 +21,7 @@ public interface TrabajadorRepository extends JpaRepository<Trabajador, Long> {
             String numeroDocumento
     );
 
+    Optional<Trabajador> findByEmpresaIdAndCodigoMarcacion(Long empresaId, String codigoMarcacion);
+
     List<Trabajador> findByEmpresaIdAndEstado(Long empresaId, String estado);
 }
