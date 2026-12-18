@@ -56,6 +56,34 @@ Permisos:
 - SUPER_ADMIN
 - ADMIN_EMPRESA
 
+### Horario semanal
+
+```http
+GET /api/empresas/{id}/horario
+PUT /api/empresas/{id}/horario
+```
+
+Jornada (horas) y refrigerio (minutos) de cada día, de lunes (1) a domingo (7).
+Una jornada de 0 horas es día de descanso. Si la empresa no lo configuró se usa
+lunes a sábado 8 h con 60 min de refrigerio y domingo de descanso.
+
+```json
+{
+  "dias": [
+    { "diaSemana": 1, "horasJornada": 9, "minutosRefrigerio": 60 },
+    { "diaSemana": 6, "horasJornada": 3, "minutosRefrigerio": 0 },
+    { "diaSemana": 7, "horasJornada": 0, "minutosRefrigerio": 0 }
+  ]
+}
+```
+
+(el PUT exige los 7 días). La respuesta agrega `horasSemanales`, `personalizado`
+y `advertencia` cuando la suma pasa de 48 horas.
+
+Las horas extra de asistencia se calculan con este horario: horas trabajadas
+(salida − entrada − refrigerio del día) menos la jornada de ese día. En un día de
+descanso todo lo trabajado es extra.
+
 ---
 
 ## Usuarios

@@ -2,6 +2,8 @@ package com.planillapro.backend.asistencia;
 
 import com.planillapro.backend.asistencia.dto.AsistenciaRequestDTO;
 import com.planillapro.backend.asistencia.dto.AsistenciaResponseDTO;
+import com.planillapro.backend.horario.HorarioEmpresaService;
+import com.planillapro.backend.horario.dto.DiaHorarioDTO;
 import com.planillapro.backend.security.AuthenticatedUserService;
 import com.planillapro.backend.shared.exception.BusinessException;
 import com.planillapro.backend.shared.exception.ResourceNotFoundException;
@@ -14,6 +16,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 @Service
@@ -22,15 +25,18 @@ public class AsistenciaService {
     private final AsistenciaRepository asistenciaRepository;
     private final TrabajadorRepository trabajadorRepository;
     private final AuthenticatedUserService authenticatedUserService;
+    private final HorarioEmpresaService horarioEmpresaService;
 
     public AsistenciaService(
             AsistenciaRepository asistenciaRepository,
             TrabajadorRepository trabajadorRepository,
-            AuthenticatedUserService authenticatedUserService
+            AuthenticatedUserService authenticatedUserService,
+            HorarioEmpresaService horarioEmpresaService
     ) {
         this.asistenciaRepository = asistenciaRepository;
         this.trabajadorRepository = trabajadorRepository;
         this.authenticatedUserService = authenticatedUserService;
+        this.horarioEmpresaService = horarioEmpresaService;
     }
 
     @Transactional
@@ -166,14 +172,24 @@ public class AsistenciaService {
             return;
         }
 
-        long minutos = Duration.between(
-                asistencia.getHoraEntrada(),
-                asistencia.getHoraSalida()
-        ).toMinutes();
+        DiaHorarioDTO dia = horarioEmpresaService.diaDe(asistencia.getEmpresaId(), asistencia.getFecha());
 
-        long minutosRefrigerio = 60;
+        BigDecimal[] horas = calcularHoras(
+                asistencia.getHoraEntrada(), asistencia.getHoraSalida(), dia);
+        BigDecimal horasTrabajadas = horas[0];
+        BigDecimal horasExtra = horas[1];
 
-        long minutosTrabajados = minutos - minutosRefrigerio;
+        asistencia.setHorasTrabajadas(horasTrabajadas);
+        asistencia.setHorasExtra(horasExtra);
+    }
+
+    /**
+     * Horas trabajadas y horas extra de un día según el horario de la empresa:
+     * se descuenta el refrigerio de ese día y lo que pase de su jornada es extra.
+     * En un día de descanso (jornada 0) todo lo trabajado es extra.
+     */
+    static BigDecimal[] calcularHoras(LocalTime entrada, LocalTime salida, DiaHorarioDTO dia) {
+        long minutosTrabajados = Duration.between(entrada, salida).toMinutes() - dia.minutosRefrigerio();
 
         if (minutosTrabajados < 0) {
             minutosTrabajados = 0;
@@ -182,14 +198,11 @@ public class AsistenciaService {
         BigDecimal horasTrabajadas = BigDecimal.valueOf(minutosTrabajados)
                 .divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP);
 
-        BigDecimal jornadaNormal = BigDecimal.valueOf(8);
-
-        BigDecimal horasExtra = horasTrabajadas.compareTo(jornadaNormal) > 0
-                ? horasTrabajadas.subtract(jornadaNormal)
+        BigDecimal horasExtra = horasTrabajadas.compareTo(dia.horasJornada()) > 0
+                ? horasTrabajadas.subtract(dia.horasJornada())
                 : BigDecimal.ZERO;
 
-        asistencia.setHorasTrabajadas(horasTrabajadas);
-        asistencia.setHorasExtra(horasExtra);
+        return new BigDecimal[]{horasTrabajadas, horasExtra.setScale(2, RoundingMode.HALF_UP)};
     }
 
     private AsistenciaResponseDTO convertirAResponse(Asistencia asistencia) {
