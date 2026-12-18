@@ -21,6 +21,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.planillapro.backend.asistencia.dto.AsistenciaRequestDTO;
 import com.planillapro.backend.empresa.Empresa;
+import com.planillapro.backend.horario.HorarioEmpresaService;
+import com.planillapro.backend.horario.dto.DiaHorarioDTO;
 import com.planillapro.backend.security.AuthenticatedUserService;
 import com.planillapro.backend.shared.exception.AccessDeniedAppException;
 import com.planillapro.backend.shared.exception.BusinessException;
@@ -41,6 +43,9 @@ class AsistenciaServiceTest {
 
     @Mock
     private AuthenticatedUserService authenticatedUserService;
+
+    @Mock
+    private HorarioEmpresaService horarioEmpresaService;
 
     @InjectMocks
     private AsistenciaService asistenciaService;
@@ -128,6 +133,7 @@ class AsistenciaServiceTest {
     void crearCalculaHorasDescontandoRefrigerio() {
         when(trabajadorRepository.findById(10L)).thenReturn(Optional.of(trabajador(10L, 1L)));
         when(asistenciaRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(horarioEmpresaService.diaDe(1L, FECHA)).thenReturn(HorarioEmpresaService.diaPorDefecto(2));
 
         AsistenciaRequestDTO request = request(1L, 10L);
         request.setHoraEntrada(LocalTime.of(8, 0));
@@ -137,6 +143,39 @@ class AsistenciaServiceTest {
 
         assertThat(response.getHorasTrabajadas()).isEqualByComparingTo(new BigDecimal("10.00"));
         assertThat(response.getHorasExtra()).isEqualByComparingTo(new BigDecimal("2.00"));
+    }
+
+    @Test
+    void jornadaDeNueveHorasNoGeneraExtraHastaLasSeis() {
+        DiaHorarioDTO lunes = new DiaHorarioDTO(1, new BigDecimal("9"), 60);
+
+        BigDecimal[] horas = AsistenciaService.calcularHoras(LocalTime.of(8, 0), LocalTime.of(18, 0), lunes);
+        assertThat(horas[0]).isEqualByComparingTo("9.00");
+        assertThat(horas[1]).isEqualByComparingTo("0.00");
+
+        horas = AsistenciaService.calcularHoras(LocalTime.of(8, 0), LocalTime.of(19, 30), lunes);
+        assertThat(horas[0]).isEqualByComparingTo("10.50");
+        assertThat(horas[1]).isEqualByComparingTo("1.50");
+    }
+
+    @Test
+    void sabadoSinRefrigerioCuentaTodoComoTrabajado() {
+        DiaHorarioDTO sabado = new DiaHorarioDTO(6, new BigDecimal("3"), 0);
+
+        BigDecimal[] horas = AsistenciaService.calcularHoras(LocalTime.of(8, 0), LocalTime.of(12, 0), sabado);
+
+        assertThat(horas[0]).isEqualByComparingTo("4.00");
+        assertThat(horas[1]).isEqualByComparingTo("1.00");
+    }
+
+    @Test
+    void diaDeDescansoTrabajadoEsTodoHorasExtra() {
+        DiaHorarioDTO domingo = HorarioEmpresaService.diaPorDefecto(7);
+
+        BigDecimal[] horas = AsistenciaService.calcularHoras(LocalTime.of(8, 0), LocalTime.of(13, 0), domingo);
+
+        assertThat(horas[0]).isEqualByComparingTo("5.00");
+        assertThat(horas[1]).isEqualByComparingTo("5.00");
     }
 
     private AsistenciaRequestDTO request(Long empresaId, Long trabajadorId) {
