@@ -56,4 +56,9 @@ public class ParametrosPlanilla {
                 valor(ParametroLegalService.JORNADA_DIARIA_HORAS, fecha)
         );
     }
+
+    /** Sobretasa por trabajar el día de descanso sin descanso sustitutorio (D.Leg. 713, art. 3). */
+    public BigDecimal sobretasaDescanso(LocalDate fecha) {
+        return valor(ParametroLegalService.DESCANSO_SOBRETASA, fecha);
+    }
 }

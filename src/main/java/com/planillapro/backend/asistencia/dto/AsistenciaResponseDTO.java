@@ -20,6 +20,7 @@ public class AsistenciaResponseDTO {
 
     private BigDecimal horasTrabajadas;
     private BigDecimal horasExtra;
+    private BigDecimal horasDescanso;
 
     private String estado;
     private String observacion;
@@ -94,6 +95,14 @@ public class AsistenciaResponseDTO {
 
     public void setHorasExtra(BigDecimal horasExtra) {
         this.horasExtra = horasExtra;
+    }
+
+    public BigDecimal getHorasDescanso() {
+        return horasDescanso;
+    }
+
+    public void setHorasDescanso(BigDecimal horasDescanso) {
+        this.horasDescanso = horasDescanso;
     }
 
     public String getEstado() {

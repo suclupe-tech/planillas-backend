@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 public class CalculadoraHorasExtra {
 
     public static final String HORAS_EXTRA = "HORAS_EXTRA";
+    public static final String TRABAJO_DESCANSO = "TRABAJO_DESCANSO";
 
     private static final BigDecimal CIEN = new BigDecimal("100");
     private static final BigDecimal DIAS_MES = new BigDecimal("30");
@@ -70,6 +71,21 @@ public class CalculadoraHorasExtra {
                 .setScale(2, RoundingMode.HALF_UP);
 
         return new Resultado(tramo1, tramo2, valorHora.setScale(4, RoundingMode.HALF_UP), monto);
+    }
+
+    /**
+     * Trabajo en el día de descanso semanal sin descanso sustitutorio (D.Leg. 713, art. 3):
+     * cada hora se paga con el valor hora más la sobretasa (100 % = 2 × valor hora).
+     * No es sobretiempo: no se reparte en tramos de 25 % / 35 %.
+     */
+    public BigDecimal calcularDescanso(BigDecimal remuneracionMensual, BigDecimal horas,
+                                       BigDecimal sobretasa, Parametros parametros) {
+        if (horas == null || horas.signum() <= 0) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal valorHora = remuneracionMensual
+                .divide(DIAS_MES.multiply(parametros.jornadaDiariaHoras()), 10, RoundingMode.HALF_UP);
+        return horas.multiply(valorHora).multiply(factor(sobretasa)).setScale(2, RoundingMode.HALF_UP);
     }
 
     private BigDecimal factor(BigDecimal sobretasa) {
