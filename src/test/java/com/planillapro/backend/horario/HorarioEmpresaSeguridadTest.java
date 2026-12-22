@@ -8,6 +8,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -29,6 +30,21 @@ class HorarioEmpresaSeguridadTest {
     @WithMockUser(roles = "RRHH")
     void rrhhNoLoCambia() throws Exception {
         mvc.perform(put("/api/empresas/1/horario").contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN_EMPRESA")
+    void adminEmpresaPuedeAgregarFeriados() throws Exception {
+        // Pasa la seguridad: el cuerpo vacío lo rechaza la validación (400), no el rol (403).
+        mvc.perform(post("/api/empresas/1/feriados").contentType("application/json").content("{}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(roles = "RRHH")
+    void rrhhNoAgregaFeriados() throws Exception {
+        mvc.perform(post("/api/empresas/1/feriados").contentType("application/json").content("{}"))
                 .andExpect(status().isForbidden());
     }
 }
