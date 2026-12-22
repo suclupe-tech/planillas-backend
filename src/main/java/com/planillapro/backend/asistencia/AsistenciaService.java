@@ -130,6 +130,38 @@ public class AsistenciaService {
         return convertirAResponse(asistenciaActualizada, trabajador);
     }
 
+    /**
+     * Vuelve a calcular las horas de todas las asistencias de la empresa en una fecha, por ejemplo
+     * cuando ese día pasa a ser feriado (o deja de serlo). Si ya no hay horas en descanso o feriado,
+     * se quita el descanso sustitutorio. Devuelve cuántas asistencias cambiaron.
+     * No valida acceso: la llama el servicio de feriados después de validarlo.
+     */
+    @Transactional
+    public int recalcularFecha(Long empresaId, LocalDate fecha) {
+        int cambiadas = 0;
+        for (Asistencia a : asistenciaRepository.findByEmpresaIdAndFechaBetweenOrderByFechaDesc(empresaId, fecha, fecha)) {
+            BigDecimal extraAntes = a.getHorasExtra();
+            BigDecimal descansoAntes = a.getHorasDescanso();
+
+            calcularHoras(a);
+            if (a.getHorasDescanso() == null || a.getHorasDescanso().signum() == 0) {
+                a.setFechaDescansoSustitutorio(null);
+            }
+
+            if (distinto(extraAntes, a.getHorasExtra()) || distinto(descansoAntes, a.getHorasDescanso())) {
+                asistenciaRepository.save(a);
+                cambiadas++;
+            }
+        }
+        return cambiadas;
+    }
+
+    private static boolean distinto(BigDecimal antes, BigDecimal despues) {
+        BigDecimal a = antes == null ? BigDecimal.ZERO : antes;
+        BigDecimal b = despues == null ? BigDecimal.ZERO : despues;
+        return a.compareTo(b) != 0;
+    }
+
     @Transactional
     public void eliminar(Long id) {
         Asistencia asistencia = obtenerAsistenciaDeEmpresa(id);

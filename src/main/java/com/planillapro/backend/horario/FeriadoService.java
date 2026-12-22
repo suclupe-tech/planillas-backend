@@ -1,5 +1,6 @@
 package com.planillapro.backend.horario;
 
+import com.planillapro.backend.asistencia.AsistenciaService;
 import com.planillapro.backend.horario.dto.FeriadoDTO;
 import com.planillapro.backend.security.AuthenticatedUserService;
 import com.planillapro.backend.shared.exception.BusinessException;
@@ -17,10 +18,13 @@ import java.util.List;
 public class FeriadoService {
 
     private final FeriadoRepository repository;
+    private final AsistenciaService asistenciaService;
     private final AuthenticatedUserService authenticatedUserService;
 
-    public FeriadoService(FeriadoRepository repository, AuthenticatedUserService authenticatedUserService) {
+    public FeriadoService(FeriadoRepository repository, AsistenciaService asistenciaService,
+                          AuthenticatedUserService authenticatedUserService) {
         this.repository = repository;
+        this.asistenciaService = asistenciaService;
         this.authenticatedUserService = authenticatedUserService;
     }
 
@@ -44,11 +48,16 @@ public class FeriadoService {
         f.setEmpresaId(empresaId);
         f.setFecha(request.fecha());
         f.setNombre(request.nombre().trim());
-        return aDto(repository.save(f));
+        Feriado guardado = repository.saveAndFlush(f);
+
+        // Las asistencias ya registradas ese día pasan a contarse como trabajo en feriado.
+        int recalculadas = asistenciaService.recalcularFecha(empresaId, guardado.getFecha());
+        return new FeriadoDTO(guardado.getId(), guardado.getFecha(), guardado.getNombre(), false, recalculadas);
     }
 
+    /** Devuelve cuántas asistencias de esa fecha volvieron a calcularse como día normal. */
     @Transactional
-    public void eliminar(Long empresaId, Long feriadoId) {
+    public int eliminar(Long empresaId, Long feriadoId) {
         authenticatedUserService.validarAccesoEmpresa(empresaId);
 
         Feriado f = repository.findById(feriadoId)
@@ -59,6 +68,8 @@ public class FeriadoService {
             throw new BusinessException("Los feriados nacionales no se pueden eliminar");
         }
         repository.delete(f);
+        repository.flush();
+        return asistenciaService.recalcularFecha(empresaId, f.getFecha());
     }
 
     private static FeriadoDTO aDto(Feriado f) {

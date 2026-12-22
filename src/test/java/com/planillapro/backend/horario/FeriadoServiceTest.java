@@ -1,5 +1,6 @@
 package com.planillapro.backend.horario;
 
+import com.planillapro.backend.asistencia.AsistenciaService;
 import com.planillapro.backend.horario.dto.FeriadoDTO;
 import com.planillapro.backend.security.AuthenticatedUserService;
 import com.planillapro.backend.shared.exception.BusinessException;
@@ -26,6 +27,9 @@ class FeriadoServiceTest {
     private FeriadoRepository repository;
 
     @Mock
+    private AsistenciaService asistenciaService;
+
+    @Mock
     private AuthenticatedUserService authenticatedUserService;
 
     @InjectMocks
@@ -36,11 +40,13 @@ class FeriadoServiceTest {
     @Test
     void creaUnFeriadoPropioDeLaEmpresa() {
         when(repository.esFeriado(1L, FECHA)).thenReturn(false);
-        when(repository.save(any(Feriado.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.saveAndFlush(any(Feriado.class))).thenAnswer(i -> i.getArgument(0));
+        when(asistenciaService.recalcularFecha(1L, FECHA)).thenReturn(3);
 
         FeriadoDTO creado = service.crear(1L, new FeriadoDTO(null, FECHA, "  Aniversario de la ciudad ", false));
 
         assertThat(creado.nombre()).isEqualTo("Aniversario de la ciudad");
+        assertThat(creado.asistenciasRecalculadas()).isEqualTo(3);
         assertThat(creado.nacional()).isFalse();
         verify(authenticatedUserService).validarAccesoEmpresa(1L);
     }
@@ -52,7 +58,7 @@ class FeriadoServiceTest {
         assertThatThrownBy(() -> service.crear(1L, new FeriadoDTO(null, FECHA, "Otro", false)))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("Esa fecha ya es feriado");
-        verify(repository, never()).save(any());
+        verify(repository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -80,5 +86,29 @@ class FeriadoServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("El feriado no existe");
         verify(repository, never()).delete(any());
+    }
+
+    @Test
+    void alBorrarUnFeriadoPropioRecalculaEsaFecha() {
+        Feriado propio = new Feriado();
+        propio.setId(7L);
+        propio.setEmpresaId(1L);
+        propio.setFecha(FECHA);
+        when(repository.findById(7L)).thenReturn(Optional.of(propio));
+        when(asistenciaService.recalcularFecha(1L, FECHA)).thenReturn(2);
+
+        assertThat(service.eliminar(1L, 7L)).isEqualTo(2);
+        verify(repository).delete(propio);
+    }
+
+    @Test
+    void conFeriadoNacionalNoRecalculaNada() {
+        Feriado nacional = new Feriado();
+        nacional.setId(8L);
+        nacional.setFecha(FECHA);
+        when(repository.findById(8L)).thenReturn(Optional.of(nacional));
+
+        assertThatThrownBy(() -> service.eliminar(1L, 8L)).isInstanceOf(BusinessException.class);
+        verify(asistenciaService, never()).recalcularFecha(any(), any());
     }
 }

@@ -1,5 +1,7 @@
 package com.planillapro.backend.asistencia;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -221,6 +223,50 @@ class AsistenciaServiceTest {
 
         AsistenciaService.aplicarDescansoSustitutorio(domingo, null);
         assertThat(domingo.getFechaDescansoSustitutorio()).isNull();
+    }
+
+    @Test
+    void alVolverseFeriadoLaAsistenciaPasaADescanso() {
+        LocalDate dia = LocalDate.of(2026, 10, 19); // lunes
+        Asistencia a = new Asistencia();
+        a.setEmpresaId(1L);
+        a.setFecha(dia);
+        a.setEstado("ASISTIO");
+        a.setHoraEntrada(LocalTime.of(8, 0));
+        a.setHoraSalida(LocalTime.of(17, 0));
+        a.setHorasTrabajadas(new BigDecimal("8"));
+        a.setHorasExtra(BigDecimal.ZERO);
+        a.setHorasDescanso(BigDecimal.ZERO);
+        when(asistenciaRepository.findByEmpresaIdAndFechaBetweenOrderByFechaDesc(1L, dia, dia)).thenReturn(List.of(a));
+        when(horarioEmpresaService.diaDe(1L, dia)).thenReturn(new DiaHorarioDTO(1, BigDecimal.ZERO, 60));
+
+        int cambiadas = asistenciaService.recalcularFecha(1L, dia);
+
+        assertThat(cambiadas).isEqualTo(1);
+        assertThat(a.getHorasDescanso()).isEqualByComparingTo("8");
+        assertThat(a.getHorasExtra()).isEqualByComparingTo("0");
+        verify(asistenciaRepository).save(a);
+    }
+
+    @Test
+    void alQuitarseElFeriadoSeQuitaElDescansoSustitutorio() {
+        LocalDate dia = LocalDate.of(2026, 10, 19);
+        Asistencia a = new Asistencia();
+        a.setEmpresaId(1L);
+        a.setFecha(dia);
+        a.setEstado("ASISTIO");
+        a.setHoraEntrada(LocalTime.of(8, 0));
+        a.setHoraSalida(LocalTime.of(17, 0));
+        a.setHorasTrabajadas(new BigDecimal("8"));
+        a.setHorasExtra(BigDecimal.ZERO);
+        a.setHorasDescanso(new BigDecimal("8"));
+        a.setFechaDescansoSustitutorio(LocalDate.of(2026, 10, 21));
+        when(asistenciaRepository.findByEmpresaIdAndFechaBetweenOrderByFechaDesc(1L, dia, dia)).thenReturn(List.of(a));
+        when(horarioEmpresaService.diaDe(1L, dia)).thenReturn(HorarioEmpresaService.diaPorDefecto(1));
+
+        assertThat(asistenciaService.recalcularFecha(1L, dia)).isEqualTo(1);
+        assertThat(a.getHorasDescanso()).isEqualByComparingTo("0");
+        assertThat(a.getFechaDescansoSustitutorio()).isNull();
     }
 
     private AsistenciaRequestDTO request(Long empresaId, Long trabajadorId) {
