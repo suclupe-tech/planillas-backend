@@ -32,11 +32,14 @@ public class HorarioEmpresaService {
     private static final int REFRIGERIO_DEFECTO = 60;
 
     private final HorarioEmpresaRepository repository;
+    private final FeriadoRepository feriadoRepository;
     private final AuthenticatedUserService authenticatedUserService;
 
     public HorarioEmpresaService(HorarioEmpresaRepository repository,
+                                 FeriadoRepository feriadoRepository,
                                  AuthenticatedUserService authenticatedUserService) {
         this.repository = repository;
+        this.feriadoRepository = feriadoRepository;
         this.authenticatedUserService = authenticatedUserService;
     }
 
@@ -93,13 +96,22 @@ public class HorarioEmpresaService {
         return respuesta(dias, true);
     }
 
-    /** Jornada y refrigerio que aplican a una fecha. No valida acceso: lo usa el cálculo interno. */
+    /**
+     * Jornada y refrigerio que aplican a una fecha. Un feriado (nacional o de la empresa) tiene
+     * jornada 0: lo trabajado ese día se paga como trabajo en descanso o feriado, al 100 %.
+     * No valida acceso: lo usa el cálculo interno.
+     */
     public DiaHorarioDTO diaDe(Long empresaId, LocalDate fecha) {
         int dia = fecha.getDayOfWeek().getValue();
 
-        return repository.findByEmpresaIdAndDiaSemana(empresaId, (short) dia)
+        DiaHorarioDTO horario = repository.findByEmpresaIdAndDiaSemana(empresaId, (short) dia)
                 .map(this::aDto)
                 .orElseGet(() -> diaPorDefecto(dia));
+
+        if (feriadoRepository.esFeriado(empresaId, fecha)) {
+            return new DiaHorarioDTO(dia, BigDecimal.ZERO, horario.minutosRefrigerio());
+        }
+        return horario;
     }
 
     private HorarioEmpresaDTO respuesta(List<DiaHorarioDTO> dias, boolean personalizado) {

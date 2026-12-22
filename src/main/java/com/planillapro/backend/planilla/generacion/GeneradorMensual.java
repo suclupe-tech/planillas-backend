@@ -401,7 +401,7 @@ public class GeneradorMensual implements GeneradorPlanilla {
     }
 
     static String descripcionDescanso(BigDecimal horas, BigDecimal sobretasa) {
-        return numero(horas) + " h en día de descanso al " + numero(sobretasa) + "%";
+        return numero(horas) + " h en día de descanso o feriado al " + numero(sobretasa) + "%";
     }
 
     private static String numero(BigDecimal valor) {

@@ -186,6 +186,8 @@ public class DatosDemo implements ApplicationRunner {
         horasExtra(empresa, marco, "2026-11-20", "1.5");
         // Marco trabajó el domingo 15/11 de 8:00 a 13:00: se paga aparte, al 100 %.
         trabajoDescanso(empresa, marco, "2026-11-15");
+        // Jorge trabajó el feriado del 08/12 (Inmaculada Concepción): también va al 100 %.
+        trabajoDescanso(empresa, jorge, "2026-12-08");
 
         PeriodoPlanilla setiembre = mensual(empresa, 9, "Setiembre");
         PeriodoPlanilla octubre = mensual(empresa, 10, "Octubre");

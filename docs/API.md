@@ -89,6 +89,23 @@ con valor hora = remuneración / 30 / jornada diaria. Paga AFP/ONP, EsSalud y re
 de quinta. Si el trabajador recibió otro día de descanso a cambio (descanso
 sustitutorio) no corresponde la sobretasa: hoy el sistema no lo distingue.
 
+### Feriados
+
+```http
+GET    /api/empresas/{id}/feriados?anio=2026
+POST   /api/empresas/{id}/feriados
+DELETE /api/empresas/{id}/feriados/{feriadoId}
+```
+
+Los feriados nacionales de 2026 y 2027 vienen cargados (`nacional: true`, fuente
+gob.pe/feriados) y no se pueden borrar. Cada empresa agrega los suyos (regionales o
+locales) con `{ "fecha": "2026-10-18", "nombre": "Aniversario de la ciudad" }`.
+
+Un feriado cuenta como día con jornada 0: lo trabajado ese día va a `horasDescanso`
+y se paga con `TRABAJO_DESCANSO` al 100 % (D.Leg. 713, art. 9). Los "días no
+laborables" decretados no son feriados (se compensan) y no deben registrarse aquí.
+Agregar un feriado no recalcula las asistencias ya registradas en esa fecha.
+
 ---
 
 ## Usuarios

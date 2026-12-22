@@ -34,6 +34,9 @@ class HorarioEmpresaServiceTest {
     private HorarioEmpresaRepository repository;
 
     @Mock
+    private FeriadoRepository feriadoRepository;
+
+    @Mock
     private AuthenticatedUserService authenticatedUserService;
 
     @InjectMocks
@@ -105,6 +108,18 @@ class HorarioEmpresaServiceTest {
         DiaHorarioDTO dia = service.diaDe(1L, LocalDate.of(2026, 12, 18));
 
         assertThat(dia.horasJornada()).isEqualByComparingTo("9");
+    }
+
+    @Test
+    void unFeriadoTieneJornadaCeroAunqueSeaDiaLaborable() {
+        // 08/12/2026 (martes) es feriado: Inmaculada Concepción
+        when(repository.findByEmpresaIdAndDiaSemana(1L, (short) 2)).thenReturn(Optional.empty());
+        when(feriadoRepository.esFeriado(1L, LocalDate.of(2026, 12, 8))).thenReturn(true);
+
+        DiaHorarioDTO dia = service.diaDe(1L, LocalDate.of(2026, 12, 8));
+
+        assertThat(dia.horasJornada()).isEqualByComparingTo("0");
+        assertThat(dia.minutosRefrigerio()).isEqualTo(60);
     }
 
     /** Lunes a viernes con la jornada indicada (60 min), sábado sin refrigerio y domingo descanso. */

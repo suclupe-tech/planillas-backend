@@ -107,7 +107,7 @@ class TrabajoDescansoPlanillaTest {
 
         // 2400 / 30 / 8 = 10 por hora → 5 h × 10 × 2 = 100.00
         assertThat(porCodigo.get("TRABAJO_DESCANSO").getMonto()).isEqualByComparingTo("100.00");
-        assertThat(porCodigo.get("TRABAJO_DESCANSO").getObservacion()).isEqualTo("5 h en día de descanso al 100%");
+        assertThat(porCodigo.get("TRABAJO_DESCANSO").getObservacion()).isEqualTo("5 h en día de descanso o feriado al 100%");
         assertThat(porCodigo).doesNotContainKey("HORAS_EXTRA");
         // ONP 13 % y EsSalud 9 % sobre 2400 + 100.
         assertThat(porCodigo.get("ONP").getMonto()).isEqualByComparingTo("325.00");
