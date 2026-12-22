@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.Period;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -18,6 +19,7 @@ import java.util.TreeSet;
  * - Por cada año completo de servicio se ganan 30 días (15 en pequeña y microempresa).
  * - Los días del año k deben gozarse antes del siguiente aniversario; si no, están vencidos
  *   y corresponde indemnización vacacional (art. 23): una remuneración por los días no gozados.
+ * - Con acuerdo escrito de acumulación (art. 18) el plazo de ese año se extiende al del siguiente.
  * - Cada día gozado se imputa al año más antiguo cuyo plazo aún no venció. Un año vencido ya
  *   generó su indemnización: los días que se gocen después cuentan para el año siguiente.
  *
@@ -71,6 +73,17 @@ public final class SaldoVacaciones {
             LocalDate fecha,
             List<Vacacion> vacaciones
     ) {
+        return calcular(regimenLaboral, fechaIngreso, fecha, vacaciones, Set.of());
+    }
+
+    /** @param acumulaciones años de servicio con acuerdo escrito de acumulación (DL 713, art. 18) */
+    public static Resultado calcular(
+            String regimenLaboral,
+            LocalDate fechaIngreso,
+            LocalDate fecha,
+            List<Vacacion> vacaciones,
+            Collection<Integer> acumulaciones
+    ) {
         int porAnio = diasPorAnio(regimenLaboral);
 
         if (fechaIngreso == null || fecha.isBefore(fechaIngreso)) {
@@ -83,11 +96,13 @@ public final class SaldoVacaciones {
         int gozados = diasGozadosHasta(vacaciones, fecha);
         int pendientes = ganados - gozados;
 
-        int vencidosTotal = vencimientos(regimenLaboral, fechaIngreso, fecha, vacaciones).stream()
+        int vencidosTotal = vencimientos(regimenLaboral, fechaIngreso, fecha, vacaciones, acumulaciones).stream()
                 .mapToInt(Vencimiento::dias).sum();
         int vencidos = Math.max(0, Math.min(vencidosTotal, pendientes));
 
-        LocalDate proximo = pendientes > vencidos ? fechaIngreso.plusYears(anios + 1).minusDays(1) : null;
+        LocalDate proximo = pendientes > vencidos
+                ? proximoLimite(regimenLaboral, fechaIngreso, fecha, anios, vacaciones, acumulaciones)
+                : null;
 
         int mesesAnioEnCurso = (int) servicio.minusYears(anios).toTotalMonths();
         int truncos = mesesAnioEnCurso * porAnio / 12;
@@ -95,9 +110,77 @@ public final class SaldoVacaciones {
         return new Resultado(porAnio, anios, ganados, gozados, pendientes, vencidos, proximo, truncos);
     }
 
+    /**
+     * Plazo del año más antiguo que aún tiene días por gozar y no venció. Sin acumulación es siempre
+     * el del último año ganado; con acumulación vigente puede ser el plazo extendido.
+     */
+    private static LocalDate proximoLimite(String regimenLaboral, LocalDate fechaIngreso, LocalDate fecha, int anios,
+                                           List<Vacacion> vacaciones, Collection<Integer> acumulaciones) {
+        int porAnio = diasPorAnio(regimenLaboral);
+        Set<Integer> vigentes = acumulacionesVigentes(regimenLaboral, fechaIngreso, vacaciones, acumulaciones);
+        Map<Integer, Integer> usados = new HashMap<>();
+        for (Map.Entry<LocalDate, Integer> e : imputar(fechaIngreso, porAnio, vacaciones, vigentes).entrySet()) {
+            if (!e.getKey().isAfter(fecha)) {
+                usados.merge(e.getValue(), 1, Integer::sum);
+            }
+        }
+        for (int anio = 1; anio <= anios; anio++) {
+            LocalDate limite = limite(fechaIngreso, anio, vigentes);
+            if (!limite.isBefore(fecha) && usados.getOrDefault(anio, 0) < porAnio) {
+                return limite;
+            }
+        }
+        return limite(fechaIngreso, anios);
+    }
+
     /** Último día para gozar las vacaciones ganadas en el año de servicio k. */
     public static LocalDate limite(LocalDate fechaIngreso, int anio) {
         return fechaIngreso.plusYears(anio + 1L).minusDays(1);
+    }
+
+    /** Con acumulación vigente, el año k se goza junto con el siguiente: su plazo se extiende un año. */
+    static LocalDate limite(LocalDate fechaIngreso, int anio, Set<Integer> vigentes) {
+        return vigentes.contains(anio) ? limite(fechaIngreso, anio + 1) : limite(fechaIngreso, anio);
+    }
+
+    /**
+     * Acuerdos de acumulación que surten efecto (DL 713, art. 18): el trabajador debe gozar al menos
+     * un descanso de siete días seguidos de ese año dentro de su plazo normal. Cuenta lo registrado,
+     * aunque sea a futuro. Un acuerdo que no cumple se ignora y el año vence como siempre.
+     */
+    public static Set<Integer> acumulacionesVigentes(
+            String regimenLaboral,
+            LocalDate fechaIngreso,
+            List<Vacacion> vacaciones,
+            Collection<Integer> acumulaciones
+    ) {
+        if (fechaIngreso == null || acumulaciones == null || acumulaciones.isEmpty()) {
+            return Set.of();
+        }
+        int porAnio = diasPorAnio(regimenLaboral);
+        Set<Integer> vigentes = new TreeSet<>(acumulaciones);
+        boolean cambio = true;
+        while (cambio) {
+            Map<LocalDate, Integer> imputacion = imputar(fechaIngreso, porAnio, vacaciones, vigentes);
+            cambio = vigentes.removeIf(anio -> tramoMasLargo(imputacion, anio, limite(fechaIngreso, anio)) < 7);
+        }
+        return vigentes;
+    }
+
+    /** Mayor cantidad de días seguidos imputados al año, hasta la fecha indicada. */
+    private static int tramoMasLargo(Map<LocalDate, Integer> imputacion, int anio, LocalDate hasta) {
+        int mayor = 0;
+        int actual = 0;
+        LocalDate anterior = null;
+        for (Map.Entry<LocalDate, Integer> e : imputacion.entrySet()) {
+            if (e.getValue() != anio || e.getKey().isAfter(hasta)) {
+                continue;
+            }
+            actual = anterior != null && e.getKey().equals(anterior.plusDays(1)) ? actual + 1 : 1;
+            mayor = Math.max(mayor, actual);
+            anterior = e.getKey();
+        }
+        return mayor;
     }
 
     /**
@@ -110,12 +193,24 @@ public final class SaldoVacaciones {
             LocalDate fecha,
             List<Vacacion> vacaciones
     ) {
+        return vencimientos(regimenLaboral, fechaIngreso, fecha, vacaciones, Set.of());
+    }
+
+    /** @param acumulaciones años de servicio con acuerdo escrito de acumulación (DL 713, art. 18) */
+    public static List<Vencimiento> vencimientos(
+            String regimenLaboral,
+            LocalDate fechaIngreso,
+            LocalDate fecha,
+            List<Vacacion> vacaciones,
+            Collection<Integer> acumulaciones
+    ) {
         if (fechaIngreso == null || fecha == null) {
             return List.of();
         }
         int porAnio = diasPorAnio(regimenLaboral);
+        Set<Integer> vigentes = acumulacionesVigentes(regimenLaboral, fechaIngreso, vacaciones, acumulaciones);
 
-        // Años cuyo plazo ya pasó: limite(k) < fecha.
+        // Años cuyo plazo normal ya pasó; los acumulados se revisan con su plazo extendido.
         int ultimoAnio = 0;
         while (limite(fechaIngreso, ultimoAnio + 1).isBefore(fecha)) {
             ultimoAnio++;
@@ -125,7 +220,7 @@ public final class SaldoVacaciones {
         }
 
         Map<Integer, Integer> imputados = new HashMap<>();
-        for (Map.Entry<LocalDate, Integer> e : imputar(fechaIngreso, porAnio, vacaciones).entrySet()) {
+        for (Map.Entry<LocalDate, Integer> e : imputar(fechaIngreso, porAnio, vacaciones, vigentes).entrySet()) {
             if (!e.getKey().isAfter(fecha)) {
                 imputados.merge(e.getValue(), 1, Integer::sum);
             }
@@ -133,9 +228,10 @@ public final class SaldoVacaciones {
 
         List<Vencimiento> resultado = new ArrayList<>();
         for (int anio = 1; anio <= ultimoAnio; anio++) {
+            LocalDate limite = limite(fechaIngreso, anio, vigentes);
             int faltan = porAnio - imputados.getOrDefault(anio, 0);
-            if (faltan > 0) {
-                resultado.add(new Vencimiento(anio, limite(fechaIngreso, anio), faltan));
+            if (faltan > 0 && limite.isBefore(fecha)) {
+                resultado.add(new Vencimiento(anio, limite, faltan));
             }
         }
         return resultado;
@@ -147,6 +243,11 @@ public final class SaldoVacaciones {
      * el historial y luego filtrar por fecha.
      */
     static Map<LocalDate, Integer> imputar(LocalDate fechaIngreso, int porAnio, List<Vacacion> vacaciones) {
+        return imputar(fechaIngreso, porAnio, vacaciones, Set.of());
+    }
+
+    static Map<LocalDate, Integer> imputar(
+            LocalDate fechaIngreso, int porAnio, List<Vacacion> vacaciones, Set<Integer> vigentes) {
         List<LocalDate> dias = new ArrayList<>();
         for (Vacacion v : vacaciones) {
             for (LocalDate d = v.getFechaInicio(); !d.isAfter(v.getFechaFin()); d = d.plusDays(1)) {
@@ -159,7 +260,7 @@ public final class SaldoVacaciones {
         Map<Integer, Integer> usados = new HashMap<>();
         for (LocalDate d : dias) {
             int anio = 1;
-            while (usados.getOrDefault(anio, 0) >= porAnio || limite(fechaIngreso, anio).isBefore(d)) {
+            while (usados.getOrDefault(anio, 0) >= porAnio || limite(fechaIngreso, anio, vigentes).isBefore(d)) {
                 anio++;
             }
             usados.merge(anio, 1, Integer::sum);
@@ -185,10 +286,21 @@ public final class SaldoVacaciones {
             List<Vacacion> vacaciones,
             Vacacion nueva
     ) {
+        return validarFraccionamiento(regimenLaboral, fechaIngreso, vacaciones, nueva, Set.of());
+    }
+
+    public static String validarFraccionamiento(
+            String regimenLaboral,
+            LocalDate fechaIngreso,
+            List<Vacacion> vacaciones,
+            Vacacion nueva,
+            Collection<Integer> acumulaciones
+    ) {
         if (fechaIngreso == null || diasPorAnio(regimenLaboral) != 30) {
             return null;
         }
-        Map<LocalDate, Integer> imputacion = imputar(fechaIngreso, 30, vacaciones);
+        Map<LocalDate, Integer> imputacion = imputar(fechaIngreso, 30, vacaciones,
+                acumulacionesVigentes(regimenLaboral, fechaIngreso, vacaciones, acumulaciones));
 
         Set<Integer> aniosNuevos = new TreeSet<>();
         for (LocalDate d = nueva.getFechaInicio(); !d.isAfter(nueva.getFechaFin()); d = d.plusDays(1)) {

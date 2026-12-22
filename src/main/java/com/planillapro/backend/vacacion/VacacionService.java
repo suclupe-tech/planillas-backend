@@ -3,7 +3,9 @@ package com.planillapro.backend.vacacion;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +16,8 @@ import com.planillapro.backend.shared.exception.BusinessException;
 import com.planillapro.backend.shared.exception.ResourceNotFoundException;
 import com.planillapro.backend.trabajador.Trabajador;
 import com.planillapro.backend.trabajador.TrabajadorRepository;
+import com.planillapro.backend.vacacion.dto.AcumulacionRequestDTO;
+import com.planillapro.backend.vacacion.dto.AcumulacionResponseDTO;
 import com.planillapro.backend.vacacion.dto.AlertaVacacionesDTO;
 import com.planillapro.backend.vacacion.dto.VacacionRequestDTO;
 import com.planillapro.backend.vacacion.dto.VacacionResponseDTO;
@@ -22,18 +26,23 @@ import com.planillapro.backend.vacacion.dto.VacacionesTrabajadorDTO;
 @Service
 public class VacacionService {
 
+    private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
     private final VacacionRepository vacacionRepository;
+    private final AcumulacionVacacionesRepository acumulacionRepository;
     private final TrabajadorRepository trabajadorRepository;
     private final PeriodoPlanillaRepository periodoPlanillaRepository;
     private final AuthenticatedUserService authenticatedUserService;
 
     public VacacionService(
             VacacionRepository vacacionRepository,
+            AcumulacionVacacionesRepository acumulacionRepository,
             TrabajadorRepository trabajadorRepository,
             PeriodoPlanillaRepository periodoPlanillaRepository,
             AuthenticatedUserService authenticatedUserService
     ) {
         this.vacacionRepository = vacacionRepository;
+        this.acumulacionRepository = acumulacionRepository;
         this.trabajadorRepository = trabajadorRepository;
         this.periodoPlanillaRepository = periodoPlanillaRepository;
         this.authenticatedUserService = authenticatedUserService;
@@ -43,32 +52,46 @@ public class VacacionService {
         Trabajador trabajador = buscarTrabajador(trabajadorId);
         LocalDate aFecha = fecha != null ? fecha : LocalDate.now();
         List<Vacacion> vacaciones = vacacionRepository.findByTrabajadorIdOrderByFechaInicioAsc(trabajadorId);
+        List<AcumulacionVacaciones> acumulaciones = acumulacionRepository.findByTrabajadorIdOrderByAnioServicioAsc(trabajadorId);
+        List<Integer> anios = acumulaciones.stream().map(AcumulacionVacaciones::getAnioServicio).toList();
+        String regimen = trabajador.getEmpresa().getRegimenLaboral();
+        Set<Integer> vigentes = SaldoVacaciones.acumulacionesVigentes(
+                regimen, trabajador.getFechaIngreso(), vacaciones, anios);
 
         return new VacacionesTrabajadorDTO(
                 trabajadorId,
                 aFecha,
-                saldo(trabajador, aFecha, vacaciones),
-                vacaciones.stream().map(VacacionService::convertir).toList()
+                SaldoVacaciones.calcular(regimen, trabajador.getFechaIngreso(), aFecha, vacaciones, anios),
+                vacaciones.stream().map(VacacionService::convertir).toList(),
+                acumulaciones.stream()
+                        .map(a -> convertir(a, trabajador.getFechaIngreso(), vigentes, LocalDate.now()))
+                        .toList()
         );
     }
 
     /** Saldo a una fecha; lo usan también la liquidación y los avisos. */
     public SaldoVacaciones.Resultado saldo(Trabajador trabajador, LocalDate fecha, List<Vacacion> vacaciones) {
-        return SaldoVacaciones.calcular(
-                trabajador.getEmpresa().getRegimenLaboral(), trabajador.getFechaIngreso(), fecha, vacaciones);
+        return SaldoVacaciones.calcular(trabajador.getEmpresa().getRegimenLaboral(), trabajador.getFechaIngreso(),
+                fecha, vacaciones, acumulacionRepository.aniosDe(trabajador.getId()));
     }
 
     public List<AlertaVacacionesDTO> alertasEmpresa(Long empresaId) {
         authenticatedUserService.validarAccesoEmpresa(empresaId);
         LocalDate hoy = LocalDate.now();
         List<Vacacion> todas = vacacionRepository.findByEmpresaId(empresaId);
+        List<AcumulacionVacaciones> acuerdos = acumulacionRepository.findByEmpresaId(empresaId);
 
         return trabajadorRepository.findByEmpresaIdAndEstado(empresaId, "ACTIVO").stream()
                 .map(t -> {
                     List<Vacacion> propias = todas.stream()
                             .filter(v -> v.getTrabajadorId().equals(t.getId()))
                             .toList();
-                    SaldoVacaciones.Resultado s = saldo(t, hoy, propias);
+                    List<Integer> anios = acuerdos.stream()
+                            .filter(a -> a.getTrabajadorId().equals(t.getId()))
+                            .map(AcumulacionVacaciones::getAnioServicio)
+                            .toList();
+                    SaldoVacaciones.Resultado s = SaldoVacaciones.calcular(t.getEmpresa().getRegimenLaboral(),
+                            t.getFechaIngreso(), hoy, propias, anios);
                     return new AlertaVacacionesDTO(t.getId(), s.pendientes(), s.vencidos(), s.proximoVencimiento());
                 })
                 .toList();
@@ -104,7 +127,8 @@ public class VacacionService {
         List<Vacacion> todas = new ArrayList<>(vacacionRepository.findByTrabajadorIdOrderByFechaInicioAsc(trabajadorId));
         todas.add(vacacion);
         String errorFraccion = SaldoVacaciones.validarFraccionamiento(
-                trabajador.getEmpresa().getRegimenLaboral(), trabajador.getFechaIngreso(), todas, vacacion);
+                trabajador.getEmpresa().getRegimenLaboral(), trabajador.getFechaIngreso(), todas, vacacion,
+                acumulacionRepository.aniosDe(trabajadorId));
         if (errorFraccion != null) {
             throw new BusinessException(errorFraccion);
         }
@@ -121,6 +145,76 @@ public class VacacionService {
 
         validarSinPlanillaCerrada(trabajador, vacacion.getFechaInicio(), vacacion.getFechaFin());
         vacacionRepository.delete(vacacion);
+    }
+
+    /**
+     * Acuerdo escrito de acumulación (DL 713, art. 18): el descanso del año de servicio se goza junto
+     * con el del año siguiente. Se registra antes de que venza el plazo normal de ese año.
+     */
+    @Transactional
+    public AcumulacionResponseDTO registrarAcumulacion(Long trabajadorId, AcumulacionRequestDTO request) {
+        Trabajador trabajador = buscarTrabajador(trabajadorId);
+        LocalDate ingreso = trabajador.getFechaIngreso();
+        if (ingreso == null) {
+            throw new BusinessException("El trabajador no tiene fecha de ingreso");
+        }
+        int anio = request.anioServicio();
+        LocalDate limite = SaldoVacaciones.limite(ingreso, anio);
+
+        if (request.fechaAcuerdo().isBefore(ingreso)) {
+            throw new BusinessException("El acuerdo no puede ser anterior a la fecha de ingreso");
+        }
+        if (request.fechaAcuerdo().isAfter(limite)) {
+            throw new BusinessException("El acuerdo debe firmarse antes de que venza el plazo del año " + anio
+                    + " (" + limite.format(FECHA) + "); después corresponde la indemnización vacacional");
+        }
+        if (ingreso.plusYears(anio - 1L).isAfter(request.fechaAcuerdo())) {
+            throw new BusinessException("El año " + anio + " de servicio aún no empieza en la fecha del acuerdo");
+        }
+        List<Integer> existentes = acumulacionRepository.aniosDe(trabajadorId);
+        if (existentes.contains(anio)) {
+            throw new BusinessException("El año " + anio + " ya tiene acuerdo de acumulación");
+        }
+        if (existentes.contains(anio - 1) || existentes.contains(anio + 1)) {
+            throw new BusinessException("Solo se pueden acumular hasta dos descansos seguidos (DL 713, art. 18): "
+                    + "el año " + (existentes.contains(anio - 1) ? anio - 1 : anio + 1) + " ya se acumula");
+        }
+        validarSinPlanillaCerrada(trabajador, limite.plusDays(1), SaldoVacaciones.limite(ingreso, anio + 1).plusDays(1));
+
+        AcumulacionVacaciones a = new AcumulacionVacaciones();
+        a.setEmpresaId(trabajador.getEmpresa().getId());
+        a.setTrabajadorId(trabajadorId);
+        a.setAnioServicio(anio);
+        a.setFechaAcuerdo(request.fechaAcuerdo());
+        a.setObservacion(request.observacion());
+        a = acumulacionRepository.save(a);
+
+        List<Integer> anios = new ArrayList<>(existentes);
+        anios.add(anio);
+        Set<Integer> vigentes = SaldoVacaciones.acumulacionesVigentes(trabajador.getEmpresa().getRegimenLaboral(), ingreso,
+                vacacionRepository.findByTrabajadorIdOrderByFechaInicioAsc(trabajadorId), anios);
+        return convertir(a, ingreso, vigentes, LocalDate.now());
+    }
+
+    @Transactional
+    public void eliminarAcumulacion(Long trabajadorId, Long acumulacionId) {
+        Trabajador trabajador = buscarTrabajador(trabajadorId);
+        AcumulacionVacaciones a = acumulacionRepository.findById(acumulacionId)
+                .filter(x -> x.getTrabajadorId().equals(trabajadorId))
+                .orElseThrow(() -> new ResourceNotFoundException("Acuerdo de acumulación no encontrado"));
+        LocalDate ingreso = trabajador.getFechaIngreso();
+        validarSinPlanillaCerrada(trabajador, SaldoVacaciones.limite(ingreso, a.getAnioServicio()).plusDays(1),
+                SaldoVacaciones.limite(ingreso, a.getAnioServicio() + 1).plusDays(1));
+        acumulacionRepository.delete(a);
+    }
+
+    static AcumulacionResponseDTO convertir(
+            AcumulacionVacaciones a, LocalDate ingreso, Set<Integer> vigentes, LocalDate hoy) {
+        LocalDate limiteNormal = SaldoVacaciones.limite(ingreso, a.getAnioServicio());
+        String estado = vigentes.contains(a.getAnioServicio()) ? "VIGENTE"
+                : hoy.isAfter(limiteNormal) ? "SIN_EFECTO" : "PENDIENTE";
+        return new AcumulacionResponseDTO(a.getId(), a.getAnioServicio(), a.getFechaAcuerdo(), a.getObservacion(),
+                limiteNormal, SaldoVacaciones.limite(ingreso, a.getAnioServicio() + 1), estado);
     }
 
     /** Si la planilla de esos días ya se cerró, cambiar las vacaciones la dejaría desalineada. */
