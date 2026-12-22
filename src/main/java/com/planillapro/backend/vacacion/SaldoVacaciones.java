@@ -8,6 +8,9 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * Saldo de vacaciones a una fecha (DL 713).
@@ -121,21 +124,11 @@ public final class SaldoVacaciones {
             return List.of();
         }
 
-        // Imputa cada día gozado al año más antiguo con cupo y plazo vigente.
         Map<Integer, Integer> imputados = new HashMap<>();
-        List<LocalDate> dias = new ArrayList<>();
-        for (Vacacion v : vacaciones) {
-            for (LocalDate d = v.getFechaInicio(); !d.isAfter(v.getFechaFin()) && !d.isAfter(fecha); d = d.plusDays(1)) {
-                dias.add(d);
+        for (Map.Entry<LocalDate, Integer> e : imputar(fechaIngreso, porAnio, vacaciones).entrySet()) {
+            if (!e.getKey().isAfter(fecha)) {
+                imputados.merge(e.getValue(), 1, Integer::sum);
             }
-        }
-        Collections.sort(dias);
-        for (LocalDate d : dias) {
-            int anio = 1;
-            while (imputados.getOrDefault(anio, 0) >= porAnio || limite(fechaIngreso, anio).isBefore(d)) {
-                anio++;
-            }
-            imputados.merge(anio, 1, Integer::sum);
         }
 
         List<Vencimiento> resultado = new ArrayList<>();
@@ -146,6 +139,95 @@ public final class SaldoVacaciones {
             }
         }
         return resultado;
+    }
+
+    /**
+     * Año de servicio al que se imputa cada día gozado: el más antiguo con cupo y plazo vigente.
+     * Un día no cambia de año por los días que vengan después, así que se puede imputar todo
+     * el historial y luego filtrar por fecha.
+     */
+    static Map<LocalDate, Integer> imputar(LocalDate fechaIngreso, int porAnio, List<Vacacion> vacaciones) {
+        List<LocalDate> dias = new ArrayList<>();
+        for (Vacacion v : vacaciones) {
+            for (LocalDate d = v.getFechaInicio(); !d.isAfter(v.getFechaFin()); d = d.plusDays(1)) {
+                dias.add(d);
+            }
+        }
+        Collections.sort(dias);
+
+        Map<LocalDate, Integer> resultado = new TreeMap<>();
+        Map<Integer, Integer> usados = new HashMap<>();
+        for (LocalDate d : dias) {
+            int anio = 1;
+            while (usados.getOrDefault(anio, 0) >= porAnio || limite(fechaIngreso, anio).isBefore(d)) {
+                anio++;
+            }
+            usados.merge(anio, 1, Integer::sum);
+            resultado.put(d, anio);
+        }
+        return resultado;
+    }
+
+    /**
+     * Fraccionamiento del descanso vacacional (D.S. 002-2019-TR, art. 8). De los 30 días de cada año:
+     * un bloque de al menos 15 días seguidos, o dos tramos de al menos 7 y 8 días; el resto en tramos
+     * de 1 día o más. El orden es libre (art. 8 iii), así que solo se rechaza un periodo que deja ese
+     * bloque imposible de completar con los días que quedan del año.
+     *
+     * Solo aplica al régimen general: los regímenes especiales tienen sus propias reglas (art. 3.2).
+     *
+     * @param vacaciones todas las vacaciones del trabajador, incluida la nueva
+     * @return el mensaje de error, o null si el fraccionamiento es posible
+     */
+    public static String validarFraccionamiento(
+            String regimenLaboral,
+            LocalDate fechaIngreso,
+            List<Vacacion> vacaciones,
+            Vacacion nueva
+    ) {
+        if (fechaIngreso == null || diasPorAnio(regimenLaboral) != 30) {
+            return null;
+        }
+        Map<LocalDate, Integer> imputacion = imputar(fechaIngreso, 30, vacaciones);
+
+        Set<Integer> aniosNuevos = new TreeSet<>();
+        for (LocalDate d = nueva.getFechaInicio(); !d.isAfter(nueva.getFechaFin()); d = d.plusDays(1)) {
+            aniosNuevos.add(imputacion.get(d));
+        }
+
+        for (int anio : aniosNuevos) {
+            // Tramos = días seguidos imputados a ese año (dos registros pegados cuentan como uno).
+            List<Integer> tramos = new ArrayList<>();
+            LocalDate anterior = null;
+            for (Map.Entry<LocalDate, Integer> e : imputacion.entrySet()) {
+                if (e.getValue() != anio) {
+                    continue;
+                }
+                if (anterior != null && e.getKey().equals(anterior.plusDays(1))) {
+                    tramos.set(tramos.size() - 1, tramos.get(tramos.size() - 1) + 1);
+                } else {
+                    tramos.add(1);
+                }
+                anterior = e.getKey();
+            }
+
+            int usados = tramos.stream().mapToInt(Integer::intValue).sum();
+            int mayor = tramos.stream().mapToInt(Integer::intValue).max().orElse(0);
+            long deSiete = tramos.stream().filter(t -> t >= 7).count();
+            if (mayor >= 15 || (deSiete >= 2 && mayor >= 8)) {
+                continue;
+            }
+
+            int faltan = mayor >= 8 ? 7 : mayor == 7 ? 8 : 15;
+            int quedan = 30 - usados;
+            if (quedan < faltan) {
+                return "Con este periodo no se puede completar el bloque principal de vacaciones del año "
+                        + anio + " de servicio: 15 días seguidos, o dos tramos de al menos 7 y 8 días "
+                        + "(D.S. 002-2019-TR, art. 8). Ese año solo quedarían " + quedan + " días; "
+                        + "registra un periodo más largo.";
+            }
+        }
+        return null;
     }
 
     /** Días gozados hasta la fecha (inclusive); un periodo en curso cuenta solo hasta esa fecha. */
