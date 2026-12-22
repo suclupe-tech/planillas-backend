@@ -147,6 +147,12 @@ Permisos:
 
 ---
 
+### Vacaciones
+
+GET/POST `/api/trabajadores/{trabajadorId}/vacaciones` · DELETE `/api/trabajadores/{trabajadorId}/vacaciones/{vacacionId}`
+
+En el régimen general, al registrar se valida el fraccionamiento (D.S. 002-2019-TR, art. 8). De los 30 días de cada año de servicio, debe quedar posible un bloque de 15 días seguidos, o dos tramos de al menos 7 y 8 días. El resto se puede tomar en tramos de 1 día o más, y el orden es libre. Si un periodo deja ese bloque imposible con los días que quedan del año, se responde 400. La MYPE no se valida, porque el reglamento no aplica a los regímenes especiales (art. 3.2). El acuerdo escrito previo (art. 9) queda a cargo de la empresa.
+
 ## Conceptos de planilla
 
 ```http

@@ -2,6 +2,7 @@ package com.planillapro.backend.vacacion;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
@@ -99,6 +100,14 @@ public class VacacionService {
         vacacion.setFechaFin(request.getFechaFin());
         vacacion.setDias((int) ChronoUnit.DAYS.between(request.getFechaInicio(), request.getFechaFin()) + 1);
         vacacion.setObservacion(request.getObservacion());
+
+        List<Vacacion> todas = new ArrayList<>(vacacionRepository.findByTrabajadorIdOrderByFechaInicioAsc(trabajadorId));
+        todas.add(vacacion);
+        String errorFraccion = SaldoVacaciones.validarFraccionamiento(
+                trabajador.getEmpresa().getRegimenLaboral(), trabajador.getFechaIngreso(), todas, vacacion);
+        if (errorFraccion != null) {
+            throw new BusinessException(errorFraccion);
+        }
 
         return convertir(vacacionRepository.save(vacacion));
     }
