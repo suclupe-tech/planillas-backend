@@ -106,7 +106,9 @@ locales) con `{ "fecha": "2026-10-18", "nombre": "Aniversario de la ciudad" }`.
 Un feriado cuenta como día con jornada 0: lo trabajado ese día va a `horasDescanso`
 y se paga con `TRABAJO_DESCANSO` al 100 % (D.Leg. 713, art. 9). Los "días no
 laborables" decretados no son feriados (se compensan) y no deben registrarse aquí.
-Agregar un feriado no recalcula las asistencias ya registradas en esa fecha.
+Al agregar o borrar un feriado se recalculan las asistencias ya registradas en esa
+fecha; la respuesta trae `asistenciasRecalculadas`. Si la planilla del mes ya estaba
+calculada, hay que volver a calcularla.
 
 ---
 

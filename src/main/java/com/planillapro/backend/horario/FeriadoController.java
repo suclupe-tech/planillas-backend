@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 /** Feriados de la empresa (pantalla "Mi empresa"). */
 @RestController
@@ -30,9 +31,9 @@ public class FeriadoController {
         return service.crear(empresaId, request);
     }
 
+    /** Responde cuántas asistencias de esa fecha se recalcularon como día normal. */
     @DeleteMapping("/{feriadoId}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void eliminar(@PathVariable Long empresaId, @PathVariable Long feriadoId) {
-        service.eliminar(empresaId, feriadoId);
+    public Map<String, Integer> eliminar(@PathVariable Long empresaId, @PathVariable Long feriadoId) {
+        return Map.of("asistenciasRecalculadas", service.eliminar(empresaId, feriadoId));
     }
 }
