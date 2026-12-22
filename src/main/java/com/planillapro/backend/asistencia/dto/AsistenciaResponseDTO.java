@@ -25,6 +25,8 @@ public class AsistenciaResponseDTO {
     private String estado;
     private String observacion;
 
+    private LocalDate fechaDescansoSustitutorio;
+
     public Long getId() {
         return id;
     }
@@ -119,5 +121,13 @@ public class AsistenciaResponseDTO {
 
     public void setObservacion(String observacion) {
         this.observacion = observacion;
+    }
+
+    public LocalDate getFechaDescansoSustitutorio() {
+        return fechaDescansoSustitutorio;
+    }
+
+    public void setFechaDescansoSustitutorio(LocalDate fechaDescansoSustitutorio) {
+        this.fechaDescansoSustitutorio = fechaDescansoSustitutorio;
     }
 }

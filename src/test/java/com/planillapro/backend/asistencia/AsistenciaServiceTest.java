@@ -188,6 +188,41 @@ class AsistenciaServiceTest {
         assertThat(horas[2]).isEqualByComparingTo("0");
     }
 
+    @Test
+    void descansoSustitutorioSoloAplicaSiTrabajoEnDescanso() {
+        Asistencia lunes = new Asistencia();
+        lunes.setFecha(LocalDate.of(2026, 11, 16));
+        lunes.setHorasDescanso(BigDecimal.ZERO);
+
+        assertThatThrownBy(() -> AsistenciaService.aplicarDescansoSustitutorio(lunes, LocalDate.of(2026, 11, 18)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("solo aplica");
+    }
+
+    @Test
+    void descansoSustitutorioNoPuedeSerElMismoDia() {
+        Asistencia domingo = new Asistencia();
+        domingo.setFecha(LocalDate.of(2026, 11, 15));
+        domingo.setHorasDescanso(new BigDecimal("5"));
+
+        assertThatThrownBy(() -> AsistenciaService.aplicarDescansoSustitutorio(domingo, LocalDate.of(2026, 11, 15)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("El día libre a cambio debe ser distinto del día trabajado");
+    }
+
+    @Test
+    void descansoSustitutorioSeGuardaYSePuedeQuitar() {
+        Asistencia domingo = new Asistencia();
+        domingo.setFecha(LocalDate.of(2026, 11, 15));
+        domingo.setHorasDescanso(new BigDecimal("5"));
+
+        AsistenciaService.aplicarDescansoSustitutorio(domingo, LocalDate.of(2026, 11, 18));
+        assertThat(domingo.getFechaDescansoSustitutorio()).isEqualTo(LocalDate.of(2026, 11, 18));
+
+        AsistenciaService.aplicarDescansoSustitutorio(domingo, null);
+        assertThat(domingo.getFechaDescansoSustitutorio()).isNull();
+    }
+
     private AsistenciaRequestDTO request(Long empresaId, Long trabajadorId) {
         AsistenciaRequestDTO request = new AsistenciaRequestDTO();
         request.setEmpresaId(empresaId);
