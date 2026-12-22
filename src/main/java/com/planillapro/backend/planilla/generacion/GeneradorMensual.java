@@ -36,6 +36,7 @@ import com.planillapro.backend.trabajador.Trabajador;
 import com.planillapro.backend.trabajador.TrabajadorRepository;
 import com.planillapro.backend.vacacion.SaldoVacaciones;
 import com.planillapro.backend.vacacion.Vacacion;
+import com.planillapro.backend.vacacion.AcumulacionVacacionesRepository;
 import com.planillapro.backend.vacacion.VacacionRepository;
 
 /**
@@ -69,6 +70,7 @@ public class GeneradorMensual implements GeneradorPlanilla {
     private final TrabajadorRepository trabajadorRepository;
     private final PeriodoPlanillaRepository periodoPlanillaRepository;
     private final VacacionRepository vacacionRepository;
+    private final AcumulacionVacacionesRepository acumulacionRepository;
     private final AuditoriaPlanillaService auditoriaPlanillaService;
     private final CalculadoraPlanilla calculadoraPlanilla;
     private final CalculadoraHorasExtra calculadoraHorasExtra;
@@ -80,6 +82,7 @@ public class GeneradorMensual implements GeneradorPlanilla {
     public GeneradorMensual(TrabajadorRepository trabajadorRepository,
                             PeriodoPlanillaRepository periodoPlanillaRepository,
                             VacacionRepository vacacionRepository,
+                            AcumulacionVacacionesRepository acumulacionRepository,
                             AuditoriaPlanillaService auditoriaPlanillaService,
                             CalculadoraPlanilla calculadoraPlanilla,
                             CalculadoraHorasExtra calculadoraHorasExtra,
@@ -90,6 +93,7 @@ public class GeneradorMensual implements GeneradorPlanilla {
         this.trabajadorRepository = trabajadorRepository;
         this.periodoPlanillaRepository = periodoPlanillaRepository;
         this.vacacionRepository = vacacionRepository;
+        this.acumulacionRepository = acumulacionRepository;
         this.auditoriaPlanillaService = auditoriaPlanillaService;
         this.calculadoraPlanilla = calculadoraPlanilla;
         this.calculadoraHorasExtra = calculadoraHorasExtra;
@@ -361,7 +365,8 @@ public class GeneradorMensual implements GeneradorPlanilla {
     private List<SaldoVacaciones.Vencimiento> vencimientosEn(
             PeriodoPlanilla periodo, Trabajador trabajador, String regimenLaboral) {
         return SaldoVacaciones.vencimientos(regimenLaboral, trabajador.getFechaIngreso(), periodo.getFechaFin(),
-                        vacacionRepository.findByTrabajadorIdOrderByFechaInicioAsc(trabajador.getId()))
+                        vacacionRepository.findByTrabajadorIdOrderByFechaInicioAsc(trabajador.getId()),
+                        acumulacionRepository.aniosDe(trabajador.getId()))
                 .stream()
                 .filter(v -> Montos.dentroDe(v.fechaVencimiento(), periodo))
                 .toList();

@@ -7,6 +7,8 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+import com.planillapro.backend.vacacion.dto.AcumulacionRequestDTO;
+import com.planillapro.backend.vacacion.dto.AcumulacionResponseDTO;
 import com.planillapro.backend.vacacion.dto.AlertaVacacionesDTO;
 import com.planillapro.backend.vacacion.dto.VacacionRequestDTO;
 import com.planillapro.backend.vacacion.dto.VacacionResponseDTO;
@@ -46,6 +48,21 @@ public class VacacionController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void eliminar(@PathVariable Long trabajadorId, @PathVariable Long vacacionId) {
         vacacionService.eliminar(trabajadorId, vacacionId);
+    }
+
+    @PostMapping("/{trabajadorId}/vacaciones/acumulaciones")
+    @ResponseStatus(HttpStatus.CREATED)
+    public AcumulacionResponseDTO registrarAcumulacion(
+            @PathVariable Long trabajadorId,
+            @Valid @RequestBody AcumulacionRequestDTO request
+    ) {
+        return vacacionService.registrarAcumulacion(trabajadorId, request);
+    }
+
+    @DeleteMapping("/{trabajadorId}/vacaciones/acumulaciones/{acumulacionId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void eliminarAcumulacion(@PathVariable Long trabajadorId, @PathVariable Long acumulacionId) {
+        vacacionService.eliminarAcumulacion(trabajadorId, acumulacionId);
     }
 
     @GetMapping("/empresa/{empresaId}/vacaciones/alertas")

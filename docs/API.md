@@ -153,6 +153,12 @@ GET/POST `/api/trabajadores/{trabajadorId}/vacaciones` · DELETE `/api/trabajado
 
 En el régimen general, al registrar se valida el fraccionamiento (D.S. 002-2019-TR, art. 8). De los 30 días de cada año de servicio, debe quedar posible un bloque de 15 días seguidos, o dos tramos de al menos 7 y 8 días. El resto se puede tomar en tramos de 1 día o más, y el orden es libre. Si un periodo deja ese bloque imposible con los días que quedan del año, se responde 400. La MYPE no se valida, porque el reglamento no aplica a los regímenes especiales (art. 3.2). El acuerdo escrito previo (art. 9) queda a cargo de la empresa.
 
+**Acumulación (DL 713, art. 18).** POST `/api/trabajadores/{trabajadorId}/vacaciones/acumulaciones` recibe `{ anioServicio, fechaAcuerdo, observacion }` y DELETE `.../acumulaciones/{id}` lo quita. El acuerdo hace que el descanso de ese año se goce junto con el del siguiente: su plazo se extiende un año y no genera indemnización vacacional en el plazo normal.
+- Surte efecto solo si de ese año se goza al menos un descanso de 7 días seguidos dentro del plazo normal. Cuentan también los periodos ya programados. El GET de vacaciones devuelve `acumulaciones[].estado`: VIGENTE, PENDIENTE o SIN_EFECTO.
+- El acuerdo se firma antes de que venza el plazo normal.
+- No se aceptan acuerdos para dos años seguidos ("hasta dos descansos").
+- No se cambia si la planilla mensual del vencimiento ya está cerrada.
+
 ## Conceptos de planilla
 
 ```http

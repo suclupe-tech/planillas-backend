@@ -31,6 +31,7 @@ import com.planillapro.backend.planilla.calculo.RentaQuinta;
 import com.planillapro.backend.shared.exception.ResourceNotFoundException;
 import com.planillapro.backend.trabajador.Trabajador;
 import com.planillapro.backend.vacacion.SaldoVacaciones;
+import com.planillapro.backend.vacacion.AcumulacionVacacionesRepository;
 import com.planillapro.backend.vacacion.VacacionRepository;
 
 /** Liquidación de un solo trabajador: CTS, gratificación y vacaciones truncas, indemnizaciones y quinta final. */
@@ -43,6 +44,7 @@ public class GeneradorLiquidacion implements GeneradorPlanilla {
     private final LiquidacionCeseRepository liquidacionCeseRepository;
     private final PeriodoPlanillaRepository periodoPlanillaRepository;
     private final VacacionRepository vacacionRepository;
+    private final AcumulacionVacacionesRepository acumulacionRepository;
     private final AuditoriaPlanillaService auditoriaPlanillaService;
     private final CalculadoraLiquidacion calculadoraLiquidacion;
     private final CalculadoraPlanilla calculadoraPlanilla;
@@ -53,6 +55,7 @@ public class GeneradorLiquidacion implements GeneradorPlanilla {
     public GeneradorLiquidacion(LiquidacionCeseRepository liquidacionCeseRepository,
                                 PeriodoPlanillaRepository periodoPlanillaRepository,
                                 VacacionRepository vacacionRepository,
+                            AcumulacionVacacionesRepository acumulacionRepository,
                                 AuditoriaPlanillaService auditoriaPlanillaService,
                                 CalculadoraLiquidacion calculadoraLiquidacion,
                                 CalculadoraPlanilla calculadoraPlanilla,
@@ -62,6 +65,7 @@ public class GeneradorLiquidacion implements GeneradorPlanilla {
         this.liquidacionCeseRepository = liquidacionCeseRepository;
         this.periodoPlanillaRepository = periodoPlanillaRepository;
         this.vacacionRepository = vacacionRepository;
+        this.acumulacionRepository = acumulacionRepository;
         this.auditoriaPlanillaService = auditoriaPlanillaService;
         this.calculadoraLiquidacion = calculadoraLiquidacion;
         this.calculadoraPlanilla = calculadoraPlanilla;
@@ -175,7 +179,8 @@ public class GeneradorLiquidacion implements GeneradorPlanilla {
             Trabajador trabajador, String regimenLaboral, LocalDate cese, List<PeriodoPlanilla> periodosEmpresa) {
         return SaldoVacaciones.vencimientos(regimenLaboral,
                         trabajador.getFechaIngreso(), cese,
-                        vacacionRepository.findByTrabajadorIdOrderByFechaInicioAsc(trabajador.getId()))
+                        vacacionRepository.findByTrabajadorIdOrderByFechaInicioAsc(trabajador.getId()),
+                        acumulacionRepository.aniosDe(trabajador.getId()))
                 .stream()
                 .filter(v -> periodosEmpresa.stream()
                         .filter(p -> TipoPlanilla.MENSUAL.equalsIgnoreCase(p.getTipo()))

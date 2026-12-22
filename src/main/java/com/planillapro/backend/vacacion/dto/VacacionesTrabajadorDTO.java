@@ -10,6 +10,7 @@ public record VacacionesTrabajadorDTO(
         Long trabajadorId,
         LocalDate fecha,
         SaldoVacaciones.Resultado saldo,
-        List<VacacionResponseDTO> registros
+        List<VacacionResponseDTO> registros,
+        List<AcumulacionResponseDTO> acumulaciones
 ) {
 }
