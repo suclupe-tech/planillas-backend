@@ -188,6 +188,10 @@ public class DatosDemo implements ApplicationRunner {
         trabajoDescanso(empresa, marco, "2026-11-15");
         // Jorge trabajó el feriado del 08/12 (Inmaculada Concepción): también va al 100 %.
         trabajoDescanso(empresa, jorge, "2026-12-08");
+        // Lucía trabajó el domingo 29/11 pero descansó el miércoles 02/12 a cambio: no lleva recargo.
+        Asistencia compensada = trabajoDescanso(empresa, lucia, "2026-11-29");
+        compensada.setFechaDescansoSustitutorio(LocalDate.of(2026, 12, 2));
+        asistencias.save(compensada);
 
         PeriodoPlanilla setiembre = mensual(empresa, 9, "Setiembre");
         PeriodoPlanilla octubre = mensual(empresa, 10, "Octubre");
@@ -292,7 +296,7 @@ public class DatosDemo implements ApplicationRunner {
         asistencias.save(a);
     }
 
-    private void trabajoDescanso(Empresa empresa, Trabajador t, String fecha) {
+    private Asistencia trabajoDescanso(Empresa empresa, Trabajador t, String fecha) {
         Asistencia a = new Asistencia();
         a.setEmpresaId(empresa.getId());
         a.setTrabajadorId(t.getId());
@@ -303,7 +307,7 @@ public class DatosDemo implements ApplicationRunner {
         a.setHorasExtra(BigDecimal.ZERO);
         a.setHorasDescanso(new BigDecimal("5"));
         a.setEstado("ASISTIO");
-        asistencias.save(a);
+        return asistencias.save(a);
     }
 
     private void manual(PeriodoPlanilla periodo, Trabajador t, String codigo, String monto) {

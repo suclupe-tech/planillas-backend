@@ -33,6 +33,8 @@ public class Asistencia {
     private BigDecimal horasExtra;
     /** Horas en el día de descanso: se pagan aparte, con sobretasa del 100 %. */
     private BigDecimal horasDescanso;
+    /** Día libre dado a cambio: si existe, el trabajo en descanso o feriado no lleva sobretasa. */
+    private LocalDate fechaDescansoSustitutorio;
 
     private String estado;
     private String observacion;
@@ -152,5 +154,13 @@ public class Asistencia {
 
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
+    }
+
+    public LocalDate getFechaDescansoSustitutorio() {
+        return fechaDescansoSustitutorio;
+    }
+
+    public void setFechaDescansoSustitutorio(LocalDate fechaDescansoSustitutorio) {
+        this.fechaDescansoSustitutorio = fechaDescansoSustitutorio;
     }
 }

@@ -87,7 +87,9 @@ mensual lo paga con el concepto `TRABAJO_DESCANSO` (PLAME 0107) con sobretasa de
 100 % (D.Leg. 713, art. 3; parámetro `DESCANSO_SOBRETASA`): horas × valor hora × 2,
 con valor hora = remuneración / 30 / jornada diaria. Paga AFP/ONP, EsSalud y renta
 de quinta. Si el trabajador recibió otro día de descanso a cambio (descanso
-sustitutorio) no corresponde la sobretasa: hoy el sistema no lo distingue.
+sustitutorio), se indica en la asistencia con `fechaDescansoSustitutorio`: esas horas
+quedan registradas pero no se pagan con sobretasa. Solo se acepta si ese día hubo
+horas en descanso o feriado y si la fecha es distinta del día trabajado.
 
 ### Feriados
 

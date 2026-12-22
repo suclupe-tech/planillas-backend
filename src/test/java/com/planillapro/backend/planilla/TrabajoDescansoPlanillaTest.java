@@ -70,7 +70,27 @@ class TrabajoDescansoPlanillaTest {
     }
 
     @Test
+    void conDescansoSustitutorioNoSePagaRecargo() {
+        Map<String, DetallePlanilla> porCodigo = generarConDomingo(LocalDate.of(2027, 1, 13));
+
+        assertThat(porCodigo).doesNotContainKey("TRABAJO_DESCANSO");
+        assertThat(porCodigo.get("ONP").getMonto()).isEqualByComparingTo("312.00");
+    }
+
+    @Test
     void domingoTrabajadoSePagaAlCienPorCientoYPagaAportes() {
+        Map<String, DetallePlanilla> porCodigo = generarConDomingo(null);
+
+        // 2400 / 30 / 8 = 10 por hora → 5 h × 10 × 2 = 100.00
+        assertThat(porCodigo.get("TRABAJO_DESCANSO").getMonto()).isEqualByComparingTo("100.00");
+        assertThat(porCodigo.get("TRABAJO_DESCANSO").getObservacion()).isEqualTo("5 h en día de descanso o feriado al 100%");
+        assertThat(porCodigo).doesNotContainKey("HORAS_EXTRA");
+        // ONP 13 % y EsSalud 9 % sobre 2400 + 100.
+        assertThat(porCodigo.get("ONP").getMonto()).isEqualByComparingTo("325.00");
+        assertThat(porCodigo.get("ESSALUD").getMonto()).isEqualByComparingTo("225.00");
+    }
+
+    private Map<String, DetallePlanilla> generarConDomingo(LocalDate sustitutorio) {
         Trabajador t = new Trabajador();
         t.setEmpresa(empresa);
         t.setTipoDocumento("DNI");
@@ -90,6 +110,7 @@ class TrabajoDescansoPlanillaTest {
         a.setHorasExtra(BigDecimal.ZERO);
         a.setHorasDescanso(new BigDecimal("5"));
         a.setEstado("ASISTIO");
+        a.setFechaDescansoSustitutorio(sustitutorio);
         asistencias.save(a);
 
         PeriodoPlanilla enero = new PeriodoPlanilla();
@@ -102,15 +123,7 @@ class TrabajoDescansoPlanillaTest {
 
         servicio.generarPlanillaPeriodo(enero.getId());
 
-        Map<String, DetallePlanilla> porCodigo = detalles.findByPeriodoPlanillaId(enero.getId()).stream()
+        return detalles.findByPeriodoPlanillaId(enero.getId()).stream()
                 .collect(Collectors.toMap(d -> d.getConceptoPlanilla().getCodigo(), d -> d));
-
-        // 2400 / 30 / 8 = 10 por hora → 5 h × 10 × 2 = 100.00
-        assertThat(porCodigo.get("TRABAJO_DESCANSO").getMonto()).isEqualByComparingTo("100.00");
-        assertThat(porCodigo.get("TRABAJO_DESCANSO").getObservacion()).isEqualTo("5 h en día de descanso o feriado al 100%");
-        assertThat(porCodigo).doesNotContainKey("HORAS_EXTRA");
-        // ONP 13 % y EsSalud 9 % sobre 2400 + 100.
-        assertThat(porCodigo.get("ONP").getMonto()).isEqualByComparingTo("325.00");
-        assertThat(porCodigo.get("ESSALUD").getMonto()).isEqualByComparingTo("225.00");
     }
 }

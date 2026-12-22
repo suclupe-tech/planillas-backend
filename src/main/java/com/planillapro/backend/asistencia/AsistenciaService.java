@@ -60,6 +60,7 @@ public class AsistenciaService {
         asistencia.setObservacion(request.getObservacion());
 
         calcularHoras(asistencia);
+        aplicarDescansoSustitutorio(asistencia, request.getFechaDescansoSustitutorio());
 
         Asistencia asistenciaGuardada = asistenciaRepository.save(asistencia);
 
@@ -122,6 +123,7 @@ public class AsistenciaService {
         asistencia.setObservacion(request.getObservacion());
 
         calcularHoras(asistencia);
+        aplicarDescansoSustitutorio(asistencia, request.getFechaDescansoSustitutorio());
 
         Asistencia asistenciaActualizada = asistenciaRepository.save(asistencia);
 
@@ -155,6 +157,25 @@ public class AsistenciaService {
         }
 
         return trabajador;
+    }
+
+    /**
+     * Día libre que la empresa dio a cambio de trabajar el descanso o un feriado. Solo aplica si ese
+     * día hubo horas en descanso o feriado, y no puede ser el mismo día trabajado.
+     */
+    static void aplicarDescansoSustitutorio(Asistencia asistencia, LocalDate fechaSustitutoria) {
+        if (fechaSustitutoria == null) {
+            asistencia.setFechaDescansoSustitutorio(null);
+            return;
+        }
+        if (asistencia.getHorasDescanso() == null || asistencia.getHorasDescanso().signum() <= 0) {
+            throw new BusinessException(
+                    "El descanso sustitutorio solo aplica cuando se trabajó en el día de descanso o en un feriado");
+        }
+        if (fechaSustitutoria.equals(asistencia.getFecha())) {
+            throw new BusinessException("El día libre a cambio debe ser distinto del día trabajado");
+        }
+        asistencia.setFechaDescansoSustitutorio(fechaSustitutoria);
     }
 
     private void calcularHoras(Asistencia asistencia) {
@@ -242,6 +263,7 @@ public class AsistenciaService {
         response.setHorasTrabajadas(asistencia.getHorasTrabajadas());
         response.setHorasExtra(asistencia.getHorasExtra());
         response.setHorasDescanso(asistencia.getHorasDescanso());
+        response.setFechaDescansoSustitutorio(asistencia.getFechaDescansoSustitutorio());
         response.setEstado(asistencia.getEstado());
         response.setObservacion(asistencia.getObservacion());
 

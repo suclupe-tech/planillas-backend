@@ -137,9 +137,13 @@ public class JornadaLaboral {
                 .toList();
     }
 
-    /** Horas trabajadas en días de descanso dentro del periodo y del tiempo contratado. */
+    /**
+     * Horas trabajadas en días de descanso o feriados dentro del periodo y del tiempo contratado.
+     * No cuentan las que se compensaron con un descanso sustitutorio (no llevan sobretasa).
+     */
     public BigDecimal horasDescanso(PeriodoPlanilla periodo, Trabajador trabajador) {
         return asistenciasContratado(periodo, trabajador).stream()
+                .filter(a -> a.getFechaDescansoSustitutorio() == null)
                 .map(Asistencia::getHorasDescanso)
                 .filter(Objects::nonNull)
                 .filter(h -> h.signum() > 0)
