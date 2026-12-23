@@ -242,7 +242,7 @@ Permisos:
 
 Reglas:
 
-- Un ADMIN_EMPRESA asigna los roles ADMIN_EMPRESA, RRHH y CONTADOR. LECTURA y SUPER_ADMIN no.
+- Un ADMIN_EMPRESA asigna los roles ADMIN_EMPRESA, RRHH y CONTADOR. SUPER_ADMIN no.
 - Nadie se desactiva ni se cambia el rol a sí mismo.
 - Cada empresa conserva siempre al menos un ADMIN_EMPRESA activo.
 - Un usuario desactivado no puede ingresar y su sesión abierta deja de funcionar (403).
@@ -608,10 +608,6 @@ Puede consultar información, descargar reportes PDF/Excel y ver dashboard.
 
 No puede crear, actualizar ni eliminar detalles de planilla.
 
-### LECTURA
-
-No puede acceder a planillas, reportes ni dashboard.
-
 ---
 
 ## Pruebas realizadas
@@ -620,7 +616,6 @@ Se validó correctamente:
 
 - Login JWT
 - Acceso por roles
-- Bloqueo de usuario LECTURA
 - Acceso permitido para CONTADOR en consultas y reportes
 - Creación de detalles
 - Actualización de detalles
