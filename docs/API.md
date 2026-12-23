@@ -171,6 +171,8 @@ Reglas:
 - Nadie se desactiva ni se cambia el rol a sí mismo.
 - Cada empresa conserva siempre al menos un ADMIN_EMPRESA activo.
 - Un usuario desactivado no puede ingresar y su sesión abierta deja de funcionar (403).
+- Cada cambio queda en la auditoría de la empresa: CREAR_USUARIO, ACTUALIZAR_USUARIO, CAMBIAR_ROL_USUARIO,
+  DESACTIVAR_USUARIO, ACTIVAR_USUARIO y RESTABLECER_PASSWORD (sin la contraseña, solo quién la cambió).
 - En la demo, las cuentas públicas (`app.usuarios.protegidos`) no se desactivan ni cambian de rol o contraseña,
   y cada empresa tiene un tope de usuarios (`app.usuarios.max-por-empresa`, 15).
 
