@@ -2,6 +2,7 @@ package com.planillapro.backend.trabajador;
 
 import com.planillapro.backend.trabajador.dto.TrabajadorRequestDTO;
 import com.planillapro.backend.trabajador.dto.TrabajadorResponseDTO;
+import com.planillapro.backend.trabajador.dto.PlanillaCerradaDTO;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -54,6 +55,11 @@ public class TrabajadorController {
             @RequestParam LocalDate fechaCese
     ) {
         return trabajadorService.darDeBaja(id, fechaCese);
+    }
+
+    @GetMapping("/{id}/planillas-cerradas")
+    public List<PlanillaCerradaDTO> planillasCerradas(@PathVariable Long id) {
+        return trabajadorService.planillasCerradas(id);
     }
 
     @PatchMapping("/{id}/reactivar")

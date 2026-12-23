@@ -49,6 +49,9 @@ class TrabajadorServiceTest {
     @Mock
     private com.planillapro.backend.planilla.AuditoriaPlanillaService auditoria;
 
+    @Mock
+    private com.planillapro.backend.planilla.DetallePlanillaRepository detallePlanillaRepository;
+
     @InjectMocks
     private TrabajadorService trabajadorService;
 
@@ -230,6 +233,71 @@ class TrabajadorServiceTest {
         verify(auditoria).registrar(any(), isNull(), same(existente), isNull(),
                 eq(TrabajadorService.ACCION_DATOS_PAGO),
                 eq("Ingreso: 01/01/2026 → 01/06/2025; Cese: sin fecha → 31/12/2026"));
+    }
+
+    @Test
+    void moverElIngresoConPlanillasCerradasLoDiceEnLaAuditoria() {
+        Trabajador existente = trabajadorEnAfp();
+        existente.setSueldoBase(new BigDecimal("2000"));
+        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(existente));
+        when(detallePlanillaRepository.periodosCerradosDelTrabajador(7L))
+                .thenReturn(java.util.List.of(periodo(1L, "Octubre"), periodo(2L, "Noviembre")));
+
+        TrabajadorRequestDTO request = request();
+        request.setFechaIngreso(LocalDate.of(2025, 6, 1));
+        trabajadorService.actualizar(7L, request);
+
+        verify(auditoria).registrar(any(), isNull(), same(existente), isNull(),
+                eq(TrabajadorService.ACCION_DATOS_PAGO),
+                eq("Ingreso: 01/01/2026 → 01/06/2025 (ya tenía 2 planillas cerradas, que no se recalculan)"));
+    }
+
+    @Test
+    void cambiarElSueldoNoMencionaLasPlanillasCerradas() {
+        Trabajador existente = trabajadorEnAfp();
+        existente.setSueldoBase(new BigDecimal("1800"));
+        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(existente));
+        when(detallePlanillaRepository.periodosCerradosDelTrabajador(7L))
+                .thenReturn(java.util.List.of(periodo(1L, "Octubre")));
+
+        trabajadorService.actualizar(7L, request());
+
+        verify(auditoria).registrar(any(), isNull(), same(existente), isNull(),
+                eq(TrabajadorService.ACCION_DATOS_PAGO), eq("Sueldo: 1800.00 → 2000.00"));
+    }
+
+    @Test
+    void listaLasPlanillasCerradasDeLaMasReciente() {
+        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(trabajadorEnAfp()));
+        when(detallePlanillaRepository.periodosCerradosDelTrabajador(7L))
+                .thenReturn(java.util.List.of(periodo(1L, "Octubre"), periodo(2L, "Noviembre")));
+
+        assertThat(trabajadorService.planillasCerradas(7L))
+                .extracting(com.planillapro.backend.trabajador.dto.PlanillaCerradaDTO::nombre)
+                .containsExactly("Noviembre", "Octubre");
+    }
+
+    @Test
+    void noVeLasPlanillasCerradasDeOtraEmpresa() {
+        Trabajador ajeno = trabajadorEnAfp();
+        Empresa otra = new Empresa();
+        otra.setId(2L);
+        ajeno.setEmpresa(otra);
+        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(ajeno));
+
+        assertThatThrownBy(() -> trabajadorService.planillasCerradas(7L))
+                .isInstanceOf(com.planillapro.backend.shared.exception.AccessDeniedAppException.class);
+        verify(detallePlanillaRepository, never()).periodosCerradosDelTrabajador(any());
+    }
+
+    private com.planillapro.backend.periodo.PeriodoPlanilla periodo(Long id, String nombre) {
+        var p = new com.planillapro.backend.periodo.PeriodoPlanilla();
+        p.setId(id);
+        p.setNombre(nombre);
+        p.setTipo("MENSUAL");
+        p.setEstado("CERRADO");
+        p.setFechaFin(LocalDate.of(2026, id.intValue() + 9, 28));
+        return p;
     }
 
     @Test

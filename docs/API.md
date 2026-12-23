@@ -198,6 +198,11 @@ con el antes y el después. También cuentan la fecha de ingreso y la de cese, p
 liquidación. Una edición que no toca esos datos no genera registro. La baja (`DAR_DE_BAJA_TRABAJADOR`)
 y la reactivación (`REACTIVAR_TRABAJADOR`) también quedan, en la misma categoría.
 
+`GET /api/trabajadores/{id}/planillas-cerradas`: planillas cerradas en las que aparece el trabajador
+(`periodoId`, `nombre`, `tipo`, `fechaFin`), de la más reciente a la más antigua. El formulario avisa si se cambia
+la fecha de ingreso de alguien que ya tiene planillas cerradas, porque esas planillas no se recalculan. Si se cambia
+igual, la auditoría lo registra: `(ya tenía N planillas cerradas, que no se recalculan)`.
+
 ### Feriados
 
 ```http
