@@ -28,6 +28,8 @@ public class TrabajadorService {
 
     /** Acción de auditoría cuando cambia algo que afecta el pago del trabajador. */
     public static final String ACCION_DATOS_PAGO = "CAMBIAR_DATOS_PAGO";
+    public static final String ACCION_BAJA = "DAR_DE_BAJA_TRABAJADOR";
+    public static final String ACCION_REACTIVAR = "REACTIVAR_TRABAJADOR";
 
     public TrabajadorService(
             TrabajadorRepository trabajadorRepository,
@@ -199,10 +201,16 @@ public class TrabajadorService {
             throw new BusinessException("El trabajador ya se encuentra dado de baja");
         }
 
+        LocalDate ceseAnterior = trabajador.getFechaCese();
         trabajador.setEstado("INACTIVO");
         trabajador.setFechaCese(fechaCese);
 
         Trabajador trabajadorActualizado = trabajadorRepository.save(trabajador);
+
+        auditoria.registrar(trabajadorActualizado.getEmpresa(), null, trabajadorActualizado, null, ACCION_BAJA,
+                "Cese: " + DatosPago.fecha(fechaCese)
+                        + (ceseAnterior != null && !ceseAnterior.equals(fechaCese)
+                        ? " (antes: " + DatosPago.fecha(ceseAnterior) + ")" : ""));
 
         return convertirAResponse(trabajadorActualizado);
     }
@@ -217,10 +225,14 @@ public class TrabajadorService {
             throw new BusinessException("El trabajador ya se encuentra activo");
         }
 
+        LocalDate ceseAnterior = trabajador.getFechaCese();
         trabajador.setEstado("ACTIVO");
         trabajador.setFechaCese(null);
 
         Trabajador trabajadorActualizado = trabajadorRepository.save(trabajador);
+
+        auditoria.registrar(trabajadorActualizado.getEmpresa(), null, trabajadorActualizado, null, ACCION_REACTIVAR,
+                "Se quitó el cese (" + DatosPago.fecha(ceseAnterior) + ")");
 
         return convertirAResponse(trabajadorActualizado);
     }

@@ -194,7 +194,9 @@ horario. Es independiente de `excepcionDescanso`: cada uno tiene su propia base 
 
 **Auditoría de datos de pago**: al crear o editar un trabajador, si cambia el sueldo, la asignación familiar,
 la pensión, `excepcionDescanso` o `exclusionJornada`, se guarda `CAMBIAR_DATOS_PAGO` (categoría `trabajadores`)
-con el antes y el después. Una edición que no toca esos datos no genera registro.
+con el antes y el después. También cuentan la fecha de ingreso y la de cese, porque definen la
+liquidación. Una edición que no toca esos datos no genera registro. La baja (`DAR_DE_BAJA_TRABAJADOR`)
+y la reactivación (`REACTIVAR_TRABAJADOR`) también quedan, en la misma categoría.
 
 ### Feriados
 

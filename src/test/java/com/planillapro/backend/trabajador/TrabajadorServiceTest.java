@@ -215,6 +215,49 @@ class TrabajadorServiceTest {
         verify(auditoria, never()).registrar(any(), any(), any(), any(), any(), any());
     }
 
+    @Test
+    void moverLasFechasQueDefinenLaLiquidacionQuedaEnLaAuditoria() {
+        Trabajador existente = trabajadorEnAfp();
+        existente.setSueldoBase(new BigDecimal("2000"));
+        existente.setFechaIngreso(LocalDate.of(2026, 1, 1));
+        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(existente));
+
+        TrabajadorRequestDTO request = request();
+        request.setFechaIngreso(LocalDate.of(2025, 6, 1));
+        request.setFechaCese(LocalDate.of(2026, 12, 31));
+        trabajadorService.actualizar(7L, request);
+
+        verify(auditoria).registrar(any(), isNull(), same(existente), isNull(),
+                eq(TrabajadorService.ACCION_DATOS_PAGO),
+                eq("Ingreso: 01/01/2026 → 01/06/2025; Cese: sin fecha → 31/12/2026"));
+    }
+
+    @Test
+    void darDeBajaYReactivarQuedanEnLaAuditoria() {
+        Trabajador existente = trabajadorEnAfp();
+        existente.setEstado("ACTIVO");
+        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(existente));
+
+        trabajadorService.darDeBaja(7L, LocalDate.of(2026, 11, 30));
+        verify(auditoria).registrar(any(), isNull(), same(existente), isNull(),
+                eq(TrabajadorService.ACCION_BAJA), eq("Cese: 30/11/2026"));
+
+        trabajadorService.reactivar(7L);
+        verify(auditoria).registrar(any(), isNull(), same(existente), isNull(),
+                eq(TrabajadorService.ACCION_REACTIVAR), eq("Se quitó el cese (30/11/2026)"));
+    }
+
+    @Test
+    void unaBajaRechazadaNoDejaRegistro() {
+        Trabajador existente = trabajadorEnAfp();
+        existente.setEstado("INACTIVO");
+        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(existente));
+
+        assertThatThrownBy(() -> trabajadorService.darDeBaja(7L, LocalDate.of(2026, 11, 30)))
+                .isInstanceOf(BusinessException.class);
+        verify(auditoria, never()).registrar(any(), any(), any(), any(), any(), any());
+    }
+
     private TrabajadorRequestDTO request() {
         TrabajadorRequestDTO request = new TrabajadorRequestDTO();
         request.setEmpresaId(1L);
@@ -233,6 +276,7 @@ class TrabajadorServiceTest {
         trabajador.setEmpresa(empresa());
         trabajador.setTipoDocumento("DNI");
         trabajador.setNumeroDocumento("12345678");
+        trabajador.setFechaIngreso(LocalDate.of(2026, 1, 1));
         trabajador.setSistemaPension("AFP");
         trabajador.setAfp("HABITAT");
         trabajador.setTipoComisionAfp("MIXTA");
