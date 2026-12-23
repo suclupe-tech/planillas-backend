@@ -64,7 +64,7 @@ Para tener datos de ejemplo, arranca con el perfil `demo` en una base vacía:
 SPRING_PROFILES_ACTIVE=demo DEMO_PASSWORD=una-clave-de-10-o-mas ./mvnw spring-boot:run
 ```
 
-Ese perfil crea una empresa ficticia con 5 trabajadores y planillas de setiembre a diciembre, más una CTS y una gratificación. El usuario es `demo@planillapro.pe`.
+Ese perfil crea una empresa ficticia con 6 trabajadores y planillas de setiembre a diciembre, más una CTS y una gratificación. El usuario es `demo@planillapro.pe`.
 
 Con ese perfil:
 - `GET /api/demo/acceso` devuelve el usuario y la contraseña para que la pantalla de login los muestre. Sin el perfil, esa ruta no existe (404).
