@@ -5,6 +5,7 @@ import com.planillapro.backend.empresa.Empresa;
 import com.planillapro.backend.empresa.EmpresaRepository;
 import com.planillapro.backend.ocupacion.OcupacionSunat;
 import com.planillapro.backend.ocupacion.OcupacionSunatRepository;
+import com.planillapro.backend.planilla.AuditoriaPlanillaService;
 import com.planillapro.backend.security.AuthenticatedUserService;
 import com.planillapro.backend.shared.exception.ResourceNotFoundException;
 import com.planillapro.backend.shared.exception.AccessDeniedAppException;
@@ -23,13 +24,19 @@ public class TrabajadorService {
     private final EmpresaRepository empresaRepository;
     private final AuthenticatedUserService authenticatedUserService;
     private final OcupacionSunatRepository ocupacionSunatRepository;
+    private final AuditoriaPlanillaService auditoria;
+
+    /** Acción de auditoría cuando cambia algo que afecta el pago del trabajador. */
+    public static final String ACCION_DATOS_PAGO = "CAMBIAR_DATOS_PAGO";
 
     public TrabajadorService(
             TrabajadorRepository trabajadorRepository,
             EmpresaRepository empresaRepository,
             AuthenticatedUserService authenticatedUserService,
-            OcupacionSunatRepository ocupacionSunatRepository
+            OcupacionSunatRepository ocupacionSunatRepository,
+            AuditoriaPlanillaService auditoria
     ) {
+        this.auditoria = auditoria;
         this.trabajadorRepository = trabajadorRepository;
         this.empresaRepository = empresaRepository;
         this.authenticatedUserService = authenticatedUserService;
@@ -74,6 +81,12 @@ public class TrabajadorService {
         aplicarCodigoMarcacion(trabajador, request.getEmpresaId(), request.getCodigoMarcacion());
 
         Trabajador trabajadorGuardado = trabajadorRepository.save(trabajador);
+
+        String excepciones = DatosPago.de(trabajadorGuardado).excepcionesIniciales();
+        if (!excepciones.isEmpty()) {
+            auditoria.registrar(empresa, null, trabajadorGuardado, null, ACCION_DATOS_PAGO,
+                    recortar("Al registrarlo: " + excepciones));
+        }
 
         return convertirAResponse(trabajadorGuardado);
     }
@@ -138,6 +151,8 @@ public class TrabajadorService {
             throw new BusinessException("Ya existe un trabajador registrado con ese documento en esta empresa");
         }
 
+        DatosPago antes = DatosPago.de(trabajador);
+
         trabajador.setTipoDocumento(request.getTipoDocumento());
         trabajador.setNumeroDocumento(request.getNumeroDocumento());
         trabajador.setNombres(request.getNombres());
@@ -160,7 +175,18 @@ public class TrabajadorService {
 
         Trabajador trabajadorActualizado = trabajadorRepository.save(trabajador);
 
+        String cambios = antes.cambiosHacia(DatosPago.de(trabajadorActualizado));
+        if (!cambios.isEmpty()) {
+            auditoria.registrar(trabajadorActualizado.getEmpresa(), null, trabajadorActualizado, null,
+                    ACCION_DATOS_PAGO, recortar(cambios));
+        }
+
         return convertirAResponse(trabajadorActualizado);
+    }
+
+    /** La descripción de la auditoría admite 500 caracteres. */
+    private static String recortar(String texto) {
+        return texto.length() <= 500 ? texto : texto.substring(0, 499) + "…";
     }
 
     public TrabajadorResponseDTO darDeBaja(Long id, LocalDate fechaCese) {
