@@ -41,6 +41,49 @@ Ejemplo de login:
 
 ---
 
+## Mi cuenta
+
+```http
+PUT /api/cuenta/password   # {"passwordActual": "...", "passwordNueva": "..."}  → {"token": "...", "mensaje": "..."}
+```
+
+Cualquier usuario conectado. Seguridad:
+
+- Exige la contraseña actual. Tras 5 fallos en 15 minutos se bloquea 15 minutos (contador en memoria, por instancia).
+- Política para **toda** contraseña que se guarda (alta de usuario, alta de empresa, restablecimiento y cambio propio):
+  10 caracteres o más, máximo 72 bytes (límite de BCrypt), letras y números, sin espacios en los extremos,
+  sin caracteres de control, sin el nombre ni el email del usuario y fuera de una lista de contraseñas comunes.
+- Cierra las demás sesiones: los JWT emitidos antes del cambio dejan de valer (`usuario.password_cambiado_at`).
+  La respuesta trae un token nuevo para la sesión actual.
+- Queda en la auditoría como `CAMBIAR_MI_PASSWORD`, sin la contraseña.
+- Las cuentas públicas de la demo no se pueden cambiar.
+
+**Cambio obligatorio.** Si la contraseña la asignó otra persona (alta de usuario, alta de empresa o
+restablecimiento), `login` devuelve `debeCambiarPassword: true` y el servidor responde
+`403 {"error": "DEBE_CAMBIAR_PASSWORD"}` a todo lo que no sea `/api/cuenta/password` hasta que la cambie.
+Restablecer la contraseña de alguien también cierra sus sesiones abiertas.
+
+**Límite de intentos del login** (`429 Too Many Requests` con cabecera `Retry-After`):
+
+- Por cuenta: 10 fallos en 15 minutos bloquean ese email desde cualquier IP. Un email inexistente se cuenta igual,
+  así el bloqueo no revela qué cuentas existen. Las cuentas públicas de la demo no se bloquean por cuenta
+  (su contraseña es pública; bloquearlas solo permitiría dejar la demo inutilizable).
+- Por IP: 30 fallos en 15 minutos bloquean esa IP para cualquier email. La IP se toma de `CF-Connecting-IP`,
+  luego del primer valor de `X-Forwarded-For` y, si no hay, de la conexión.
+- Mientras está bloqueado no se revisa la contraseña. Un ingreso correcto limpia el contador de la cuenta,
+  no el de la IP. Contadores en memoria, con un tope de 50.000 claves.
+
+**Login.** El email se compara en minúsculas y sin espacios. Una contraseña de más de 72 bytes responde
+"Credenciales incorrectas" (antes era un error 500), y un email inexistente tarda lo mismo que uno existente.
+
+**Errores de entrada.** JSON mal formado, tipos o parámetros incorrectos → 400; método no permitido → 405;
+tipo de contenido no JSON → 415; dato rechazado por la base de datos → 409, sin detalles SQL.
+
+**Base de datos (V35).** `usuario.email` en minúsculas y sin espacios, único sin distinguir mayúsculas;
+`estado` solo `ACTIVO` o `INACTIVO`; nombres y apellidos no vacíos.
+
+---
+
 ## Plataforma (empresas clientes)
 
 Solo SUPER_ADMIN. La empresa del propio operador no aparece en la lista.

@@ -181,6 +181,34 @@ class UsuarioServiceTest {
     }
 
     @Test
+    void elUsuarioNuevoDebeCambiarSuContrasenaAlIngresar() {
+        when(empresaRepository.findById(1L)).thenReturn(Optional.of(empresa(1L)));
+        when(rolRepository.findById(3L)).thenReturn(Optional.of(rol(3L, "RRHH")));
+        when(usuarioRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        UsuarioRequestDTO r = request(1L, 3L);
+        r.setEmail("  ANA@Empresa.com ");
+
+        usuarioService.crear(r);
+
+        ArgumentCaptor<Usuario> guardado = ArgumentCaptor.forClass(Usuario.class);
+        verify(usuarioRepository).save(guardado.capture());
+        assertThat(guardado.getValue().isDebeCambiarPassword()).isTrue();
+        assertThat(guardado.getValue().getEmail()).isEqualTo("ana@empresa.com");
+        verify(usuarioRepository).existsByEmail("ana@empresa.com");
+    }
+
+    @Test
+    void elAltaRechazaUnaContrasenaConElNombreDelUsuario() {
+        when(empresaRepository.findById(1L)).thenReturn(Optional.of(empresa(1L)));
+        when(rolRepository.findById(3L)).thenReturn(Optional.of(rol(3L, "RRHH")));
+        UsuarioRequestDTO r = request(1L, 3L);
+        r.setPassword("perez-12345");
+
+        assertThatThrownBy(() -> usuarioService.crear(r)).hasMessageContaining("nombre");
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
     void restableceLaContrasenaCodificada() {
         guardado(9L, "RRHH", "rrhh@empresa.com");
         when(passwordEncoder.encode("NuevaClave2026")).thenReturn("hash");
@@ -191,6 +219,8 @@ class UsuarioServiceTest {
         ArgumentCaptor<Usuario> captor = ArgumentCaptor.forClass(Usuario.class);
         verify(usuarioRepository).save(captor.capture());
         assertThat(captor.getValue().getPassword()).isEqualTo("hash");
+        assertThat(captor.getValue().isDebeCambiarPassword()).isTrue();
+        assertThat(captor.getValue().getPasswordCambiadoAt()).as("cierra sus sesiones abiertas").isNotNull();
         ArgumentCaptor<String> descripcion = ArgumentCaptor.forClass(String.class);
         verify(auditoria).registrar(any(), isNull(), isNull(), isNull(), eq("RESTABLECER_PASSWORD"), descripcion.capture());
         assertThat(descripcion.getValue()).doesNotContain("NuevaClave2026");

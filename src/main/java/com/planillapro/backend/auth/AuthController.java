@@ -8,6 +8,9 @@ import org.springframework.web.bind.annotation.RestController;
 import com.planillapro.backend.auth.dto.LoginRequestDTO;
 import com.planillapro.backend.auth.dto.LoginResponseDTO;
 
+import com.planillapro.backend.security.limite.IpCliente;
+
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
 @RestController
@@ -21,7 +24,7 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public LoginResponseDTO login(@Valid @RequestBody LoginRequestDTO request) {
-        return authService.login(request);
+    public LoginResponseDTO login(@Valid @RequestBody LoginRequestDTO request, HttpServletRequest http) {
+        return authService.login(request, IpCliente.de(http));
     }
 }

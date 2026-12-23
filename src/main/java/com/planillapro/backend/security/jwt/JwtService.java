@@ -1,6 +1,7 @@
 package com.planillapro.backend.security.jwt;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Date;
 
 import javax.crypto.SecretKey;
@@ -56,6 +57,12 @@ public class JwtService {
 
     public String obtenerRolDelToken(String token) {
         return obtenerClaims(token).get("rol", String.class);
+    }
+
+    /** Momento en que se emitió el token (precisión de segundos, como lo guarda el JWT). */
+    public Instant emitidoEn(String token) {
+        Date emitido = obtenerClaims(token).getIssuedAt();
+        return emitido == null ? Instant.EPOCH : emitido.toInstant();
     }
 
     public boolean tokenValido(String token) {

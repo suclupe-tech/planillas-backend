@@ -14,6 +14,8 @@ import com.planillapro.backend.usuario.Usuario;
 import com.planillapro.backend.usuario.UsuarioRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
+
+import com.planillapro.backend.cuenta.PoliticaPassword;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -76,9 +78,11 @@ public class PlataformaService {
         if (empresaRepository.existsByRuc(request.ruc())) {
             throw new BusinessException("Ya existe una empresa registrada con ese RUC");
         }
-        if (usuarioRepository.existsByEmail(request.adminEmail().trim())) {
-            throw new BusinessException("Ya existe un usuario con el email " + request.adminEmail().trim());
+        String email = Usuario.normalizarEmail(request.adminEmail());
+        if (usuarioRepository.existsByEmail(email)) {
+            throw new BusinessException("Ya existe un usuario con el email " + email);
         }
+        PoliticaPassword.validar(request.adminPassword(), email, request.adminNombres(), request.adminApellidos());
 
         Empresa empresa = new Empresa();
         empresa.setRuc(request.ruc());
@@ -94,9 +98,11 @@ public class PlataformaService {
                 .orElseThrow(() -> new ResourceNotFoundException("Rol ADMIN_EMPRESA no encontrado")));
         admin.setNombres(request.adminNombres().trim());
         admin.setApellidos(request.adminApellidos().trim());
-        admin.setEmail(request.adminEmail().trim());
+        admin.setEmail(email);
         admin.setPassword(passwordEncoder.encode(request.adminPassword()));
         admin.setEstado("ACTIVO");
+        // El operador conoce la contraseña inicial: el administrador debe cambiarla al ingresar.
+        admin.setDebeCambiarPassword(true);
         usuarioRepository.save(admin);
 
         return convertir(empresa);

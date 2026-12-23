@@ -5,6 +5,7 @@ import com.planillapro.backend.shared.exception.AccessDeniedAppException;
 import com.planillapro.backend.shared.exception.BusinessException;
 import com.planillapro.backend.empresa.Empresa;
 import com.planillapro.backend.empresa.EmpresaRepository;
+import com.planillapro.backend.cuenta.PoliticaPassword;
 import com.planillapro.backend.planilla.AuditoriaPlanillaService;
 import com.planillapro.backend.rol.Rol;
 import com.planillapro.backend.rol.RolRepository;
@@ -16,6 +17,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 
@@ -71,7 +73,8 @@ public class UsuarioService {
     public UsuarioResponseDTO crear(UsuarioRequestDTO request) {
         authenticatedUserService.validarAccesoEmpresa(request.getEmpresaId());
 
-        if (usuarioRepository.existsByEmail(request.getEmail())) {
+        String email = Usuario.normalizarEmail(request.getEmail());
+        if (usuarioRepository.existsByEmail(email)) {
             throw new BusinessException("Ya existe un usuario registrado con ese email");
         }
 
@@ -91,11 +94,14 @@ public class UsuarioService {
         Usuario usuario = new Usuario();
         usuario.setEmpresa(empresa);
         usuario.setRol(rol);
-        usuario.setNombres(request.getNombres());
-        usuario.setApellidos(request.getApellidos());
-        usuario.setEmail(request.getEmail().trim());
+        usuario.setNombres(request.getNombres().trim());
+        usuario.setApellidos(request.getApellidos().trim());
+        usuario.setEmail(email);
+        PoliticaPassword.validar(request.getPassword(), email, usuario.getNombres(), usuario.getApellidos());
         usuario.setPassword(passwordEncoder.encode(request.getPassword()));
         usuario.setEstado("ACTIVO");
+        // La contraseña inicial la conoce quien creó el usuario: debe cambiarla al ingresar.
+        usuario.setDebeCambiarPassword(true);
 
         Usuario usuarioGuardado = usuarioRepository.save(usuario);
         auditar(usuarioGuardado, "CREAR_USUARIO", "Se creó el usuario " + describir(usuarioGuardado)
@@ -181,7 +187,11 @@ public class UsuarioService {
     public UsuarioResponseDTO restablecerPassword(Long id, String password) {
         Usuario usuario = cargar(id);
         validarNoProtegido(usuario);
+        PoliticaPassword.validar(password, usuario.getEmail(), usuario.getNombres(), usuario.getApellidos());
         usuario.setPassword(passwordEncoder.encode(password));
+        // Quien la asignó la conoce: el usuario debe cambiarla, y sus sesiones abiertas se cierran.
+        usuario.setDebeCambiarPassword(true);
+        usuario.setPasswordCambiadoAt(LocalDateTime.now());
         Usuario guardado = usuarioRepository.save(usuario);
         // Nunca se guarda la contraseña en la auditoría: solo que fue cambiada y por quién.
         auditar(guardado, "RESTABLECER_PASSWORD", "Se asignó una contraseña nueva a " + describir(guardado));
