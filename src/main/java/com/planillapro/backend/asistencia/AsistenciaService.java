@@ -2,6 +2,7 @@ package com.planillapro.backend.asistencia;
 
 import com.planillapro.backend.asistencia.dto.AsistenciaRequestDTO;
 import com.planillapro.backend.asistencia.dto.AsistenciaResponseDTO;
+import com.planillapro.backend.horario.ExcepcionDescanso;
 import com.planillapro.backend.horario.HorarioEmpresaService;
 import com.planillapro.backend.horario.dto.DiaHorarioDTO;
 import com.planillapro.backend.security.AuthenticatedUserService;
@@ -26,13 +27,16 @@ public class AsistenciaService {
     private final TrabajadorRepository trabajadorRepository;
     private final AuthenticatedUserService authenticatedUserService;
     private final HorarioEmpresaService horarioEmpresaService;
+    private final ExcepcionDescanso excepcionDescanso;
 
     public AsistenciaService(
             AsistenciaRepository asistenciaRepository,
             TrabajadorRepository trabajadorRepository,
             AuthenticatedUserService authenticatedUserService,
-            HorarioEmpresaService horarioEmpresaService
+            HorarioEmpresaService horarioEmpresaService,
+            ExcepcionDescanso excepcionDescanso
     ) {
+        this.excepcionDescanso = excepcionDescanso;
         this.asistenciaRepository = asistenciaRepository;
         this.trabajadorRepository = trabajadorRepository;
         this.authenticatedUserService = authenticatedUserService;
@@ -379,6 +383,8 @@ public class AsistenciaService {
         response.setHorasExtra(asistencia.getHorasExtra());
         response.setHorasDescanso(asistencia.getHorasDescanso());
         response.setFechaDescansoSustitutorio(asistencia.getFechaDescansoSustitutorio());
+        response.setDescansoExceptuado(asistencia.getHorasDescanso() != null && asistencia.getHorasDescanso().signum() > 0
+                && excepcionDescanso.sinRecargo(trabajador, asistencia.getEmpresaId(), asistencia.getFecha()));
         response.setEstado(asistencia.getEstado());
         response.setObservacion(asistencia.getObservacion());
 

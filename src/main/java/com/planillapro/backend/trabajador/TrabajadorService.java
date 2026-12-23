@@ -217,6 +217,7 @@ public class TrabajadorService {
     private void aplicarDatosTRegistro(Trabajador trabajador, TrabajadorRequestDTO request) {
         trabajador.setSexo(vacioANulo(request.getSexo()));
         trabajador.setCategoriaOcupacional(vacioANulo(request.getCategoriaOcupacional()));
+        trabajador.setExcepcionDescanso(vacioANulo(request.getExcepcionDescanso()));
         trabajador.setSituacionEducativa(vacioANulo(request.getSituacionEducativa()));
         trabajador.setModalidadContrato("PLAZO_FIJO".equals(trabajador.getTipoContrato())
                 ? vacioANulo(request.getModalidadContrato()) : null);
@@ -307,6 +308,7 @@ public class TrabajadorService {
         response.setTieneAsignacionFamiliar(trabajador.getTieneAsignacionFamiliar());
         response.setSexo(trabajador.getSexo());
         response.setCategoriaOcupacional(trabajador.getCategoriaOcupacional());
+        response.setExcepcionDescanso(trabajador.getExcepcionDescanso());
         response.setOcupacionCodigo(trabajador.getOcupacionCodigo());
         if (trabajador.getOcupacionCodigo() != null) {
             ocupacionSunatRepository.findById(trabajador.getOcupacionCodigo())

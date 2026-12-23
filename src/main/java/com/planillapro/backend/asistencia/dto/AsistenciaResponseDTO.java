@@ -123,6 +123,17 @@ public class AsistenciaResponseDTO {
         this.observacion = observacion;
     }
 
+    /** Trabajador exceptuado (D.S. 012-92-TR, art. 5): esas horas en descanso semanal no llevan recargo. */
+    private boolean descansoExceptuado;
+
+    public boolean isDescansoExceptuado() {
+        return descansoExceptuado;
+    }
+
+    public void setDescansoExceptuado(boolean descansoExceptuado) {
+        this.descansoExceptuado = descansoExceptuado;
+    }
+
     public LocalDate getFechaDescansoSustitutorio() {
         return fechaDescansoSustitutorio;
     }

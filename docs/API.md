@@ -180,6 +180,12 @@ quedan registradas pero no se pagan con sobretasa. Reglas:
   trabajadas registradas, y compensa un solo día trabajado (índice único en la base, V36).
 - Si ese día libre se vuelve feriado después, se quita y vuelve el recargo del 100 %.
 
+**Trabajadores exceptuados** (D.S. 012-92-TR, art. 5): campo `excepcionDescanso` del trabajador
+(`FAMILIAR`, `DIRECCION`, `SIN_FISCALIZACION`, `PARTICIPACION_TARIFA`; vacío = régimen normal).
+Lo que trabajan en su descanso semanal no lleva `TRABAJO_DESCANSO`. Los feriados sí se pagan, aunque
+coincidan con su descanso: el art. 5 solo habla del descanso semanal. La asistencia devuelve
+`descansoExceptuado: true` en esos días.
+
 ### Feriados
 
 ```http
