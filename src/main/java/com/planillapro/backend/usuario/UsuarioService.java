@@ -8,6 +8,7 @@ import com.planillapro.backend.empresa.EmpresaRepository;
 import com.planillapro.backend.rol.Rol;
 import com.planillapro.backend.rol.RolRepository;
 import com.planillapro.backend.shared.exception.ResourceNotFoundException;
+import com.planillapro.backend.usuario.dto.UsuarioActualizarDTO;
 import com.planillapro.backend.usuario.dto.UsuarioRequestDTO;
 import com.planillapro.backend.usuario.dto.UsuarioResponseDTO;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,9 +16,21 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Set;
 
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Usuarios de cada empresa. El ADMIN_EMPRESA crea y administra los de su empresa con los roles
+ * ADMIN_EMPRESA, RRHH y CONTADOR. Reglas para no dejar a una empresa sin acceso:
+ * nadie se desactiva ni se cambia el rol a sí mismo, y siempre queda un ADMIN_EMPRESA activo.
+ */
 @Service
 public class UsuarioService {
+
+    static final String ADMIN_EMPRESA = "ADMIN_EMPRESA";
+    /** Roles que un ADMIN_EMPRESA puede asignar (LECTURA aún no tiene permisos definidos). */
+    static final Set<String> ROLES_DE_EMPRESA = Set.of(ADMIN_EMPRESA, "RRHH", "CONTADOR");
 
     private final UsuarioRepository usuarioRepository;
     private final EmpresaRepository empresaRepository;
@@ -26,6 +39,9 @@ public class UsuarioService {
     private final AuthenticatedUserService authenticatedUserService;
     // En la demo pública nadie puede crear más SUPER_ADMIN (app.plataforma.permitir-crear-super-admin=false).
     private final boolean permitirCrearSuperAdmin;
+    // En la demo, las cuentas públicas no se desactivan ni cambian de rol o contraseña.
+    private final List<String> emailsProtegidos;
+    private final int maxPorEmpresa;
 
     public UsuarioService(
             UsuarioRepository usuarioRepository,
@@ -33,7 +49,9 @@ public class UsuarioService {
             RolRepository rolRepository,
             PasswordEncoder passwordEncoder,
             AuthenticatedUserService authenticatedUserService,
-            @Value("${app.plataforma.permitir-crear-super-admin:true}") boolean permitirCrearSuperAdmin
+            @Value("${app.plataforma.permitir-crear-super-admin:true}") boolean permitirCrearSuperAdmin,
+            @Value("${app.usuarios.protegidos:}") List<String> emailsProtegidos,
+            @Value("${app.usuarios.max-por-empresa:0}") int maxPorEmpresa
     ) {
         this.usuarioRepository = usuarioRepository;
         this.empresaRepository = empresaRepository;
@@ -41,6 +59,8 @@ public class UsuarioService {
         this.passwordEncoder = passwordEncoder;
         this.authenticatedUserService = authenticatedUserService;
         this.permitirCrearSuperAdmin = permitirCrearSuperAdmin;
+        this.emailsProtegidos = emailsProtegidos;
+        this.maxPorEmpresa = maxPorEmpresa;
     }
 
     public UsuarioResponseDTO crear(UsuarioRequestDTO request) {
@@ -56,9 +76,11 @@ public class UsuarioService {
         Rol rol = rolRepository.findById(request.getRolId())
                 .orElseThrow(() -> new ResourceNotFoundException("Rol no encontrado"));
 
-        if (AuthenticatedUserService.ROL_SUPER_ADMIN.equals(rol.getNombre())
-                && (!permitirCrearSuperAdmin || !authenticatedUserService.esSuperAdmin())) {
-            throw new AccessDeniedAppException("No tienes permiso para asignar el rol SUPER_ADMIN");
+        validarRolAsignable(rol);
+
+        if (maxPorEmpresa > 0 && usuarioRepository.countByEmpresaId(empresa.getId()) >= maxPorEmpresa) {
+            throw new BusinessException("Este entorno permite hasta " + maxPorEmpresa
+                    + " usuarios por empresa. En la demo se borran solos cuando el servidor se reinicia.");
         }
 
         Usuario usuario = new Usuario();
@@ -66,7 +88,7 @@ public class UsuarioService {
         usuario.setRol(rol);
         usuario.setNombres(request.getNombres());
         usuario.setApellidos(request.getApellidos());
-        usuario.setEmail(request.getEmail());
+        usuario.setEmail(request.getEmail().trim());
         usuario.setPassword(passwordEncoder.encode(request.getPassword()));
         usuario.setEstado("ACTIVO");
 
@@ -93,6 +115,95 @@ public class UsuarioService {
         authenticatedUserService.validarAccesoEmpresa(usuario.getEmpresa().getId());
 
         return convertirAResponse(usuario);
+    }
+
+    @Transactional
+    public UsuarioResponseDTO actualizar(Long id, UsuarioActualizarDTO request) {
+        Usuario usuario = cargar(id);
+        Rol rol = rolRepository.findById(request.rolId())
+                .orElseThrow(() -> new ResourceNotFoundException("Rol no encontrado"));
+
+        boolean cambiaRol = !rol.getId().equals(usuario.getRol().getId());
+        if (cambiaRol) {
+            validarRolAsignable(rol);
+            if (esUsuarioActual(usuario)) {
+                throw new BusinessException("No puedes cambiar tu propio rol. Pídeselo a otro administrador");
+            }
+            validarNoProtegido(usuario);
+            if (!ADMIN_EMPRESA.equals(rol.getNombre())) {
+                validarQueQuedeOtroAdmin(usuario);
+            }
+        }
+
+        usuario.setRol(rol);
+        usuario.setNombres(request.nombres().trim());
+        usuario.setApellidos(request.apellidos().trim());
+        return convertirAResponse(usuarioRepository.save(usuario));
+    }
+
+    @Transactional
+    public UsuarioResponseDTO cambiarEstado(Long id, String estado) {
+        Usuario usuario = cargar(id);
+
+        if ("INACTIVO".equals(estado)) {
+            if (esUsuarioActual(usuario)) {
+                throw new BusinessException("No puedes desactivar tu propio usuario");
+            }
+            validarNoProtegido(usuario);
+            validarQueQuedeOtroAdmin(usuario);
+        }
+
+        usuario.setEstado(estado);
+        return convertirAResponse(usuarioRepository.save(usuario));
+    }
+
+    /** El administrador asigna una contraseña nueva (por ejemplo, si el usuario la olvidó). */
+    @Transactional
+    public UsuarioResponseDTO restablecerPassword(Long id, String password) {
+        Usuario usuario = cargar(id);
+        validarNoProtegido(usuario);
+        usuario.setPassword(passwordEncoder.encode(password));
+        return convertirAResponse(usuarioRepository.save(usuario));
+    }
+
+    private Usuario cargar(Long id) {
+        Usuario usuario = usuarioRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
+        authenticatedUserService.validarAccesoEmpresa(usuario.getEmpresa().getId());
+        return usuario;
+    }
+
+    private void validarRolAsignable(Rol rol) {
+        if (AuthenticatedUserService.ROL_SUPER_ADMIN.equals(rol.getNombre())) {
+            if (!permitirCrearSuperAdmin || !authenticatedUserService.esSuperAdmin()) {
+                throw new AccessDeniedAppException("No tienes permiso para asignar el rol SUPER_ADMIN");
+            }
+            return;
+        }
+        if (!ROLES_DE_EMPRESA.contains(rol.getNombre())) {
+            throw new BusinessException("El rol " + rol.getNombre() + " no se puede asignar");
+        }
+    }
+
+    private boolean esUsuarioActual(Usuario usuario) {
+        return usuario.getId().equals(authenticatedUserService.obtenerUsuarioActual().getId());
+    }
+
+    private void validarNoProtegido(Usuario usuario) {
+        if (emailsProtegidos.contains(usuario.getEmail())) {
+            throw new BusinessException("Es una cuenta pública de la demo: no se puede desactivar"
+                    + " ni cambiar su rol o contraseña");
+        }
+    }
+
+    /** Si el usuario es un ADMIN_EMPRESA activo, debe quedar otro activo en su empresa. */
+    private void validarQueQuedeOtroAdmin(Usuario usuario) {
+        boolean esAdminActivo = ADMIN_EMPRESA.equals(usuario.getRol().getNombre())
+                && "ACTIVO".equals(usuario.getEstado());
+        if (esAdminActivo && usuarioRepository.countByEmpresaIdAndRolNombreAndEstadoAndIdNot(
+                usuario.getEmpresa().getId(), ADMIN_EMPRESA, "ACTIVO", usuario.getId()) == 0) {
+            throw new BusinessException("La empresa debe tener al menos un administrador activo");
+        }
     }
 
     private UsuarioResponseDTO convertirAResponse(Usuario usuario) {

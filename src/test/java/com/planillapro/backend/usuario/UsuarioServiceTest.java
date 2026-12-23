@@ -26,6 +26,9 @@ import com.planillapro.backend.security.AuthenticatedUserService;
 import com.planillapro.backend.shared.exception.AccessDeniedAppException;
 import com.planillapro.backend.shared.exception.ResourceNotFoundException;
 import com.planillapro.backend.usuario.dto.UsuarioRequestDTO;
+import org.mockito.ArgumentCaptor;
+import com.planillapro.backend.shared.exception.BusinessException;
+import com.planillapro.backend.usuario.dto.UsuarioActualizarDTO;
 
 @ExtendWith(MockitoExtension.class)
 class UsuarioServiceTest {
@@ -54,7 +57,139 @@ class UsuarioServiceTest {
 
     private UsuarioService servicio(boolean permitirCrearSuperAdmin) {
         return new UsuarioService(usuarioRepository, empresaRepository, rolRepository, passwordEncoder,
-                authenticatedUserService, permitirCrearSuperAdmin);
+                authenticatedUserService, permitirCrearSuperAdmin, List.of("demo@planillapro.pe"), 0);
+    }
+
+    // ---------- Gestión de usuarios de la empresa ----------
+
+    private Usuario conectado(Long id) {
+        Usuario yo = usuario(id, empresa(1L));
+        when(authenticatedUserService.obtenerUsuarioActual()).thenReturn(yo);
+        return yo;
+    }
+
+    private Usuario guardado(Long id, String rol, String email) {
+        Usuario u = usuario(id, empresa(1L));
+        u.setRol(rol(rol.equals("ADMIN_EMPRESA") ? 2L : 3L, rol));
+        u.setEmail(email);
+        u.setEstado("ACTIVO");
+        when(usuarioRepository.findById(id)).thenReturn(Optional.of(u));
+        return u;
+    }
+
+    @Test
+    void adminEmpresaNoAsignaRolesSinPermisosDefinidos() {
+        when(empresaRepository.findById(1L)).thenReturn(Optional.of(empresa(1L)));
+        when(rolRepository.findById(5L)).thenReturn(Optional.of(rol(5L, "LECTURA")));
+
+        assertThatThrownBy(() -> usuarioService.crear(request(1L, 5L)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("LECTURA");
+    }
+
+    @Test
+    void elTopeDeUsuariosPorEmpresaSeRespeta() {
+        UsuarioService conTope = new UsuarioService(usuarioRepository, empresaRepository, rolRepository,
+                passwordEncoder, authenticatedUserService, true, List.of(), 2);
+        when(empresaRepository.findById(1L)).thenReturn(Optional.of(empresa(1L)));
+        when(rolRepository.findById(3L)).thenReturn(Optional.of(rol(3L, "RRHH")));
+        when(usuarioRepository.countByEmpresaId(1L)).thenReturn(2L);
+
+        assertThatThrownBy(() -> conTope.crear(request(1L, 3L)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("hasta 2 usuarios");
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void nadieSeDesactivaASiMismo() {
+        conectado(7L);
+        guardado(7L, "ADMIN_EMPRESA", "yo@empresa.com");
+
+        assertThatThrownBy(() -> usuarioService.cambiarEstado(7L, "INACTIVO"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("tu propio usuario");
+    }
+
+    @Test
+    void nadieSeCambiaSuPropioRol() {
+        conectado(7L);
+        guardado(7L, "ADMIN_EMPRESA", "yo@empresa.com");
+        when(rolRepository.findById(3L)).thenReturn(Optional.of(rol(3L, "RRHH")));
+
+        assertThatThrownBy(() -> usuarioService.actualizar(7L, new UsuarioActualizarDTO(3L, "Ana", "Pérez")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("tu propio rol");
+    }
+
+    @Test
+    void siempreQuedaUnAdministradorActivo() {
+        conectado(7L);
+        guardado(8L, "ADMIN_EMPRESA", "otro@empresa.com");
+        when(usuarioRepository.countByEmpresaIdAndRolNombreAndEstadoAndIdNot(1L, "ADMIN_EMPRESA", "ACTIVO", 8L))
+                .thenReturn(0L);
+
+        assertThatThrownBy(() -> usuarioService.cambiarEstado(8L, "INACTIVO"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("al menos un administrador activo");
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void desactivaUnAdministradorSiQuedaOtro() {
+        conectado(7L);
+        guardado(8L, "ADMIN_EMPRESA", "otro@empresa.com");
+        when(usuarioRepository.countByEmpresaIdAndRolNombreAndEstadoAndIdNot(1L, "ADMIN_EMPRESA", "ACTIVO", 8L))
+                .thenReturn(1L);
+        when(usuarioRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(usuarioService.cambiarEstado(8L, "INACTIVO").getEstado()).isEqualTo("INACTIVO");
+    }
+
+    @Test
+    void cambiaElRolDeOtroUsuario() {
+        conectado(7L);
+        guardado(9L, "RRHH", "rrhh@empresa.com");
+        when(rolRepository.findById(4L)).thenReturn(Optional.of(rol(4L, "CONTADOR")));
+        when(usuarioRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(usuarioService.actualizar(9L, new UsuarioActualizarDTO(4L, " Luis ", "Rojas")))
+                .extracting("rolNombre", "nombres").containsExactly("CONTADOR", "Luis");
+    }
+
+    @Test
+    void lasCuentasPublicasDeLaDemoEstanProtegidas() {
+        conectado(7L);
+        guardado(1L, "ADMIN_EMPRESA", "demo@planillapro.pe");
+
+        assertThatThrownBy(() -> usuarioService.restablecerPassword(1L, "OtraClave123"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("demo");
+        assertThatThrownBy(() -> usuarioService.cambiarEstado(1L, "INACTIVO"))
+                .isInstanceOf(BusinessException.class);
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void restableceLaContrasenaCodificada() {
+        guardado(9L, "RRHH", "rrhh@empresa.com");
+        when(passwordEncoder.encode("NuevaClave2026")).thenReturn("hash");
+        when(usuarioRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        usuarioService.restablecerPassword(9L, "NuevaClave2026");
+
+        ArgumentCaptor<Usuario> captor = ArgumentCaptor.forClass(Usuario.class);
+        verify(usuarioRepository).save(captor.capture());
+        assertThat(captor.getValue().getPassword()).isEqualTo("hash");
+    }
+
+    @Test
+    void noAdministraUsuariosDeOtraEmpresa() {
+        guardado(9L, "RRHH", "rrhh@empresa.com");
+        doThrow(new AccessDeniedAppException("No tienes acceso")).when(authenticatedUserService).validarAccesoEmpresa(1L);
+
+        assertThatThrownBy(() -> usuarioService.cambiarEstado(9L, "INACTIVO"))
+                .isInstanceOf(AccessDeniedAppException.class);
     }
 
     @Test

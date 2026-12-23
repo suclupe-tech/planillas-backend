@@ -152,17 +152,27 @@ calculada, hay que volver a calcularla.
 ## Usuarios
 
 ```http
-GET /api/usuarios
-GET /api/usuarios/{id}
-POST /api/usuarios
-PUT /api/usuarios/{id}
-DELETE /api/usuarios/{id}
+GET   /api/usuarios                 # usuarios de la empresa del usuario conectado
+GET   /api/usuarios/{id}
+POST  /api/usuarios                 # alta (contraseña de 10 a 72 caracteres)
+PUT   /api/usuarios/{id}            # nombres, apellidos y rol (el email no cambia)
+PATCH /api/usuarios/{id}/estado     # {"estado": "ACTIVO" | "INACTIVO"}
+PUT   /api/usuarios/{id}/password   # el administrador asigna una contraseña nueva
 ```
 
 Permisos:
 
 - SUPER_ADMIN
 - ADMIN_EMPRESA
+
+Reglas:
+
+- Un ADMIN_EMPRESA asigna los roles ADMIN_EMPRESA, RRHH y CONTADOR. LECTURA y SUPER_ADMIN no.
+- Nadie se desactiva ni se cambia el rol a sí mismo.
+- Cada empresa conserva siempre al menos un ADMIN_EMPRESA activo.
+- Un usuario desactivado no puede ingresar y su sesión abierta deja de funcionar (403).
+- En la demo, las cuentas públicas (`app.usuarios.protegidos`) no se desactivan ni cambian de rol o contraseña,
+  y cada empresa tiene un tope de usuarios (`app.usuarios.max-por-empresa`, 15).
 
 ---
 
