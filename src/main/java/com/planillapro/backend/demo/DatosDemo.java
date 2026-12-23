@@ -10,6 +10,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.jdbc.core.JdbcTemplate;
+import javax.sql.DataSource;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -40,8 +42,9 @@ import com.planillapro.backend.vacacion.VacacionRepository;
 
 /**
  * Datos ficticios para la demo pública. Solo se activa con el perfil "demo"
- * (SPRING_PROFILES_ACTIVE=demo). {@link ReinicioDemo} vacía la base en cada arranque, así que
- * normalmente se cargan de nuevo cada vez; si la empresa demo ya existe, no hace nada.
+ * (SPRING_PROFILES_ACTIVE=demo). En cada arranque borra los datos de las empresas y los carga de nuevo,
+ * todo en una transacción (ver {@link ReinicioDemo}); si la empresa demo ya existe y no se reinicia,
+ * no hace nada.
  * Todas las personas, la empresa, los DNI y los CUSPP son inventados.
  */
 @Component
@@ -67,6 +70,8 @@ public class DatosDemo implements ApplicationRunner {
     private final String email;
     private final String emailPlataforma;
     private final String password;
+    private final DataSource dataSource;
+    private final boolean reiniciar;
 
     public DatosDemo(EmpresaRepository empresas, UsuarioRepository usuarios, RolRepository roles,
                      TrabajadorRepository trabajadores, PeriodoPlanillaRepository periodos,
@@ -76,7 +81,11 @@ public class DatosDemo implements ApplicationRunner {
                      PasswordEncoder passwordEncoder,
                      @Value("${app.demo.email:demo@planillapro.pe}") String email,
                      @Value("${app.demo.email-plataforma:plataforma@planillapro.pe}") String emailPlataforma,
-                     @Value("${app.demo.password:}") String password) {
+                     @Value("${app.demo.password:}") String password,
+                     DataSource dataSource,
+                     @Value("${app.demo.reiniciar:true}") boolean reiniciar) {
+        this.dataSource = dataSource;
+        this.reiniciar = reiniciar;
         this.empresas = empresas;
         this.usuarios = usuarios;
         this.roles = roles;
@@ -96,6 +105,15 @@ public class DatosDemo implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
+        if (!reiniciar) {
+            log.info("Reinicio de la demo desactivado (DEMO_REINICIAR=false)");
+        } else if (ReinicioDemo.tieneEmpresasReales(dataSource)) {
+            log.warn("La base tiene empresas que no son la demo: no se borra nada");
+        } else {
+            // Misma transacción que la carga: la versión anterior del servidor no ve la base vacía.
+            ReinicioDemo.borrarDatos(new JdbcTemplate(dataSource));
+            log.info("Datos de la demo borrados para cargarlos de nuevo");
+        }
         if (empresas.findByRuc(RUC_DEMO).isPresent()) {
             log.info("Datos demo ya cargados");
             return;
