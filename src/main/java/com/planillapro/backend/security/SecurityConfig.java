@@ -48,6 +48,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/demo/acceso").permitAll()
                         .requestMatchers("/api/cumpleanos/**").hasAnyRole("ADMIN_EMPRESA", "RRHH")
 
+                        .requestMatchers("/api/plataforma/**").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/usuarios/**").hasAnyRole("SUPER_ADMIN", "ADMIN_EMPRESA")
                         .requestMatchers("/api/empresas/*/feriados", "/api/empresas/*/feriados/**")
                         .hasAnyRole("SUPER_ADMIN", "ADMIN_EMPRESA")

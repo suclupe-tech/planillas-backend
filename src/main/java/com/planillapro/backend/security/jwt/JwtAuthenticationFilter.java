@@ -57,7 +57,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
             Usuario usuario = usuarioRepository.findByEmail(email).orElse(null);
 
-            if (usuario != null && "ACTIVO".equals(usuario.getEstado())) {
+            // Una empresa suspendida corta también las sesiones que ya estaban abiertas.
+            if (usuario != null && "ACTIVO".equals(usuario.getEstado())
+                    && "ACTIVA".equals(usuario.getEmpresa().getEstado())) {
                 String rol = usuario.getRol().getNombre();
 
                 UsernamePasswordAuthenticationToken authentication =

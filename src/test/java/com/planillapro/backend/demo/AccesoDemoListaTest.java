@@ -10,7 +10,8 @@ class AccesoDemoListaTest {
     @Test
     void mientrasCargaResponde503YLuegoEntregaLasCredenciales() {
         EstadoDemo estado = new EstadoDemo();
-        AccesoDemoController controller = new AccesoDemoController(estado, "demo@planillapro.pe", "ClaveDePrueba1");
+        AccesoDemoController controller = new AccesoDemoController(estado, "demo@planillapro.pe",
+                "plataforma@planillapro.pe", "ClaveDePrueba1");
 
         assertThat(controller.acceso().getStatusCode().value()).isEqualTo(503);
         assertThat(controller.acceso().getHeaders().getFirst("Retry-After")).isEqualTo("3");
@@ -19,5 +20,6 @@ class AccesoDemoListaTest {
 
         assertThat(controller.acceso().getStatusCode().value()).isEqualTo(200);
         assertThat(controller.acceso().getBody().email()).isEqualTo("demo@planillapro.pe");
+        assertThat(controller.acceso().getBody().emailPlataforma()).isEqualTo("plataforma@planillapro.pe");
     }
 }

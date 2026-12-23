@@ -38,8 +38,10 @@ public class AuthService {
                 usuario.getPassword()
         );
 
-        // Mismo mensaje para cualquier fallo: no revelar qué emails existen ni su estado.
-        if (!passwordValido || !"ACTIVO".equals(usuario.getEstado())) {
+        // Mismo mensaje para cualquier fallo: no revelar qué emails existen ni su estado
+        // (tampoco si la empresa está suspendida).
+        if (!passwordValido || !"ACTIVO".equals(usuario.getEstado())
+                || !"ACTIVA".equals(usuario.getEmpresa().getEstado())) {
             throw new UnauthorizedException(CREDENCIALES_INVALIDAS);
         }
 

@@ -49,6 +49,7 @@ import com.planillapro.backend.vacacion.VacacionRepository;
 public class DatosDemo implements ApplicationRunner {
 
     static final String RUC_DEMO = "20999888777";
+    static final String RUC_PLATAFORMA = "20999888700";
 
     private static final Logger log = LoggerFactory.getLogger(DatosDemo.class);
 
@@ -64,6 +65,7 @@ public class DatosDemo implements ApplicationRunner {
     private final DetallePlanillaService planillas;
     private final PasswordEncoder passwordEncoder;
     private final String email;
+    private final String emailPlataforma;
     private final String password;
 
     public DatosDemo(EmpresaRepository empresas, UsuarioRepository usuarios, RolRepository roles,
@@ -73,6 +75,7 @@ public class DatosDemo implements ApplicationRunner {
                      ConceptoPlanillaRepository conceptos, DetallePlanillaService planillas,
                      PasswordEncoder passwordEncoder,
                      @Value("${app.demo.email:demo@planillapro.pe}") String email,
+                     @Value("${app.demo.email-plataforma:plataforma@planillapro.pe}") String emailPlataforma,
                      @Value("${app.demo.password:}") String password) {
         this.empresas = empresas;
         this.usuarios = usuarios;
@@ -86,6 +89,7 @@ public class DatosDemo implements ApplicationRunner {
         this.planillas = planillas;
         this.passwordEncoder = passwordEncoder;
         this.email = email;
+        this.emailPlataforma = emailPlataforma;
         this.password = password;
     }
 
@@ -128,7 +132,30 @@ public class DatosDemo implements ApplicationRunner {
         } finally {
             SecurityContextHolder.clearContext();
         }
-        log.info("Datos demo cargados. Usuario: {}", email);
+        crearPlataforma();
+        log.info("Datos demo cargados. Usuarios: {} y {}", email, emailPlataforma);
+    }
+
+    /**
+     * El operador del SaaS: una empresa propia (no aparece como cliente) y un SUPER_ADMIN
+     * con la misma contraseña de la demo, para mostrar el panel de empresas clientes.
+     */
+    private void crearPlataforma() {
+        Empresa plataforma = new Empresa();
+        plataforma.setRuc(RUC_PLATAFORMA);
+        plataforma.setRazonSocial("PLANILLAPRO SAAS DEMO S.A.C.");
+        plataforma.setNombreComercial("PlanillaPro (plataforma)");
+        plataforma.setRegimenLaboral("GENERAL");
+        plataforma = empresas.save(plataforma);
+
+        Usuario operador = new Usuario();
+        operador.setEmpresa(plataforma);
+        operador.setRol(roles.findByNombre("SUPER_ADMIN").orElseThrow());
+        operador.setNombres("Operador");
+        operador.setApellidos("Plataforma");
+        operador.setEmail(emailPlataforma);
+        operador.setPassword(passwordEncoder.encode(password));
+        usuarios.save(operador);
     }
 
     private void cargarPlanillas(Empresa empresa) {

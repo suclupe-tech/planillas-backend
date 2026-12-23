@@ -16,7 +16,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * datos ficticios. En el plan gratuito de Render el servidor se apaga tras 15 minutos sin uso, así
  * que quien entre después de una pausa siempre encuentra la demo limpia, aunque alguien la haya cambiado.
  *
- * Protección: si la base tiene alguna empresa que no es la demo, no borra nada.
+ * Protección: si la base tiene una empresa creada antes que la de la demo (o no tiene la demo y sí
+ * otras empresas), no borra nada: es una base real. Las empresas que se crean después de la demo
+ * (la plataforma y las que dan de alta los visitantes desde el panel) se borran con el reinicio.
  */
 @Configuration
 @Profile("demo")
@@ -45,8 +47,15 @@ public class ReinicioDemo {
         if (!Boolean.TRUE.equals(existe)) {
             return false;
         }
-        Integer otras = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM empresa WHERE ruc <> ?", Integer.class, DatosDemo.RUC_DEMO);
-        return otras != null && otras > 0;
+        Long idDemo = jdbc.queryForObject(
+                "SELECT MIN(id) FROM empresa WHERE ruc = ?", Long.class, DatosDemo.RUC_DEMO);
+        Long idPrimeraOtra = jdbc.queryForObject(
+                "SELECT MIN(id) FROM empresa WHERE ruc <> ?", Long.class, DatosDemo.RUC_DEMO);
+        return hayEmpresasReales(idDemo, idPrimeraOtra);
+    }
+
+    /** Hay datos reales si existe otra empresa y la demo no existe o es posterior a ella. */
+    static boolean hayEmpresasReales(Long idDemo, Long idPrimeraOtra) {
+        return idPrimeraOtra != null && (idDemo == null || idPrimeraOtra < idDemo);
     }
 }

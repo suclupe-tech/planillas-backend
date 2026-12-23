@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.planillapro.backend.parametro.dto.ParametroLegalRequestDTO;
@@ -31,9 +32,13 @@ public class ParametroLegalService {
     public static final String DESCANSO_SOBRETASA = "DESCANSO_SOBRETASA";
 
     private final ParametroLegalRepository parametroLegalRepository;
+    // En la demo pública los parámetros son globales para todos los visitantes: no se modifican.
+    private final boolean soloLectura;
 
-    public ParametroLegalService(ParametroLegalRepository parametroLegalRepository) {
+    public ParametroLegalService(ParametroLegalRepository parametroLegalRepository,
+                                 @Value("${app.demo.parametros-solo-lectura:false}") boolean soloLectura) {
         this.parametroLegalRepository = parametroLegalRepository;
+        this.soloLectura = soloLectura;
     }
 
     public BigDecimal obtenerValor(String codigo, LocalDate fecha) {
@@ -54,6 +59,9 @@ public class ParametroLegalService {
     }
 
     public ParametroLegalResponseDTO crear(ParametroLegalRequestDTO request) {
+        if (soloLectura) {
+            throw new BusinessException("En la demo los parámetros legales no se pueden modificar");
+        }
         if (parametroLegalRepository.existsByCodigoAndVigenteDesde(
                 request.getCodigo(),
                 request.getVigenteDesde()

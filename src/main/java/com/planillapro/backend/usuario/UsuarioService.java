@@ -10,6 +10,7 @@ import com.planillapro.backend.rol.RolRepository;
 import com.planillapro.backend.shared.exception.ResourceNotFoundException;
 import com.planillapro.backend.usuario.dto.UsuarioRequestDTO;
 import com.planillapro.backend.usuario.dto.UsuarioResponseDTO;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -23,19 +24,23 @@ public class UsuarioService {
     private final RolRepository rolRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticatedUserService authenticatedUserService;
+    // En la demo pública nadie puede crear más SUPER_ADMIN (app.plataforma.permitir-crear-super-admin=false).
+    private final boolean permitirCrearSuperAdmin;
 
     public UsuarioService(
             UsuarioRepository usuarioRepository,
             EmpresaRepository empresaRepository,
             RolRepository rolRepository,
             PasswordEncoder passwordEncoder,
-            AuthenticatedUserService authenticatedUserService
+            AuthenticatedUserService authenticatedUserService,
+            @Value("${app.plataforma.permitir-crear-super-admin:true}") boolean permitirCrearSuperAdmin
     ) {
         this.usuarioRepository = usuarioRepository;
         this.empresaRepository = empresaRepository;
         this.rolRepository = rolRepository;
         this.passwordEncoder = passwordEncoder;
         this.authenticatedUserService = authenticatedUserService;
+        this.permitirCrearSuperAdmin = permitirCrearSuperAdmin;
     }
 
     public UsuarioResponseDTO crear(UsuarioRequestDTO request) {
@@ -52,7 +57,7 @@ public class UsuarioService {
                 .orElseThrow(() -> new ResourceNotFoundException("Rol no encontrado"));
 
         if (AuthenticatedUserService.ROL_SUPER_ADMIN.equals(rol.getNombre())
-                && !authenticatedUserService.esSuperAdmin()) {
+                && (!permitirCrearSuperAdmin || !authenticatedUserService.esSuperAdmin())) {
             throw new AccessDeniedAppException("No tienes permiso para asignar el rol SUPER_ADMIN");
         }
 
