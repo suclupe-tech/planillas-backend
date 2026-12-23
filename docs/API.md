@@ -192,6 +192,10 @@ D.S. 007-2002-TR, art. 5 y D.S. 008-2002-TR, arts. 10-11. Sus horas extra no ent
 al PLAME ni a la boleta. El personal de confianza solo se excluye si no tiene control efectivo de su
 horario. Es independiente de `excepcionDescanso`: cada uno tiene su propia base legal.
 
+**Auditoría de datos de pago**: al crear o editar un trabajador, si cambia el sueldo, la asignación familiar,
+la pensión, `excepcionDescanso` o `exclusionJornada`, se guarda `CAMBIAR_DATOS_PAGO` (categoría `trabajadores`)
+con el antes y el después. Una edición que no toca esos datos no genera registro.
+
 ### Feriados
 
 ```http

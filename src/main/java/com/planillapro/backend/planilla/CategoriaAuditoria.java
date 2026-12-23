@@ -14,6 +14,7 @@ public final class CategoriaAuditoria {
     public static final String MANUAL = "manual";
     public static final String DESCARGA = "descarga";
     public static final String ACCESOS = "accesos";
+    public static final String TRABAJADORES = "trabajadores";
 
     private record Info(String categoria, String texto) { }
 
@@ -34,6 +35,7 @@ public final class CategoriaAuditoria {
         ACCIONES.put("DESACTIVAR_USUARIO", new Info(ACCESOS, "Desactivó un usuario"));
         ACCIONES.put("ACTIVAR_USUARIO", new Info(ACCESOS, "Reactivó un usuario"));
         ACCIONES.put("RESTABLECER_PASSWORD", new Info(ACCESOS, "Cambió una contraseña"));
+        ACCIONES.put("CAMBIAR_DATOS_PAGO", new Info(TRABAJADORES, "Cambió datos de pago de un trabajador"));
         ACCIONES.put("CAMBIAR_MI_PASSWORD", new Info(ACCESOS, "Cambió su propia contraseña"));
     }
 

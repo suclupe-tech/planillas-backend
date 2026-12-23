@@ -3,6 +3,10 @@ package com.planillapro.backend.trabajador;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -41,6 +45,9 @@ class TrabajadorServiceTest {
 
     @Mock
     private com.planillapro.backend.ocupacion.OcupacionSunatRepository ocupacionSunatRepository;
+
+    @Mock
+    private com.planillapro.backend.planilla.AuditoriaPlanillaService auditoria;
 
     @InjectMocks
     private TrabajadorService trabajadorService;
@@ -140,6 +147,72 @@ class TrabajadorServiceTest {
 
         request.setCodigoMarcacion("  ");
         assertThat(trabajadorService.crear(request).getCodigoMarcacion()).isNull();
+    }
+
+    @Test
+    void marcarloFueraDeLaJornadaQuedaEnLaAuditoria() {
+        Trabajador existente = trabajadorEnAfp();
+        existente.setSueldoBase(new BigDecimal("2000"));
+        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(existente));
+
+        TrabajadorRequestDTO request = request();
+        request.setExclusionJornada("DIRECCION");
+        request.setSueldoBase(new BigDecimal("2500.00"));
+        trabajadorService.actualizar(7L, request);
+
+        verify(auditoria).registrar(any(), isNull(), same(existente), isNull(),
+                eq(TrabajadorService.ACCION_DATOS_PAGO),
+                eq("Sueldo: 2000.00 → 2500.00; Sin horas extra (fuera de jornada máxima): no → dirección"));
+    }
+
+    @Test
+    void editarSinTocarElPagoNoEnsuciaLaAuditoria() {
+        Trabajador existente = trabajadorEnAfp();
+        existente.setSueldoBase(new BigDecimal("2000"));
+        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(existente));
+
+        TrabajadorRequestDTO request = request();
+        request.setTelefono("999888777");
+        request.setCargo("Otro cargo");
+        trabajadorService.actualizar(7L, request);
+
+        verify(auditoria, never()).registrar(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void quitarLaExcepcionYCambiarDePensionTambienQuedan() {
+        Trabajador existente = trabajadorEnAfp();
+        existente.setSueldoBase(new BigDecimal("2000"));
+        existente.setExcepcionDescanso("FAMILIAR");
+        when(trabajadorRepository.findById(7L)).thenReturn(Optional.of(existente));
+
+        TrabajadorRequestDTO request = request();
+        request.setSistemaPension("ONP");
+        request.setTieneAsignacionFamiliar(false);
+        trabajadorService.actualizar(7L, request);
+
+        verify(auditoria).registrar(any(), isNull(), same(existente), isNull(),
+                eq(TrabajadorService.ACCION_DATOS_PAGO),
+                eq("Asignación familiar: sí → no; Pensión: AFP HABITAT (MIXTA) → ONP; "
+                        + "Sin recargo por descanso (art. 5): familiar del empleador → no"));
+    }
+
+    @Test
+    void registrarloYaExceptuadoQuedaEnLaAuditoria() {
+        TrabajadorRequestDTO request = request();
+        request.setExcepcionDescanso("DIRECCION");
+        trabajadorService.crear(request);
+
+        verify(auditoria, times(1)).registrar(any(), isNull(), any(), isNull(),
+                eq(TrabajadorService.ACCION_DATOS_PAGO),
+                eq("Al registrarlo: Sin recargo por descanso (art. 5): no → dirección"));
+    }
+
+    @Test
+    void registrarloEnRegimenNormalNoGeneraAuditoria() {
+        trabajadorService.crear(request());
+
+        verify(auditoria, never()).registrar(any(), any(), any(), any(), any(), any());
     }
 
     private TrabajadorRequestDTO request() {
