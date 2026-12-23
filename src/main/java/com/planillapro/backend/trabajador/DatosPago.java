@@ -7,10 +7,10 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Los datos del trabajador que cambian cuánto se le paga. Se toma una foto antes y otra después de
+ * Los datos del trabajador que cambian cuánto se le paga (incluidas las fechas que definen la liquidación). Se toma una foto antes y otra después de
  * editarlo, y las diferencias quedan en la auditoría (quién las cambió y cuándo).
  */
-record DatosPago(BigDecimal sueldoBase, Boolean asignacionFamiliar, String sistemaPension, String afp,
+record DatosPago(java.time.LocalDate fechaIngreso, java.time.LocalDate fechaCese, BigDecimal sueldoBase, Boolean asignacionFamiliar, String sistemaPension, String afp,
                  String tipoComisionAfp, String excepcionDescanso, String exclusionJornada) {
 
     private static final Map<String, String> TEXTOS = Map.ofEntries(
@@ -22,13 +22,19 @@ record DatosPago(BigDecimal sueldoBase, Boolean asignacionFamiliar, String siste
             Map.entry("INTERMITENTE", "intermitente"));
 
     static DatosPago de(Trabajador t) {
-        return new DatosPago(t.getSueldoBase(), t.getTieneAsignacionFamiliar(), t.getSistemaPension(), t.getAfp(),
+        return new DatosPago(t.getFechaIngreso(), t.getFechaCese(), t.getSueldoBase(), t.getTieneAsignacionFamiliar(), t.getSistemaPension(), t.getAfp(),
                 t.getTipoComisionAfp(), t.getExcepcionDescanso(), t.getExclusionJornada());
     }
 
     /** Las diferencias en texto ("Sueldo: 1500.00 → 1800.00; ..."), o vacío si no cambió nada. */
     String cambiosHacia(DatosPago nuevo) {
         List<String> cambios = new ArrayList<>();
+        if (!Objects.equals(fechaIngreso, nuevo.fechaIngreso)) {
+            cambios.add("Ingreso: " + fecha(fechaIngreso) + " → " + fecha(nuevo.fechaIngreso));
+        }
+        if (!Objects.equals(fechaCese, nuevo.fechaCese)) {
+            cambios.add("Cese: " + fecha(fechaCese) + " → " + fecha(nuevo.fechaCese));
+        }
         if (sueldoBase == null || nuevo.sueldoBase == null
                 ? !Objects.equals(sueldoBase, nuevo.sueldoBase)
                 : sueldoBase.compareTo(nuevo.sueldoBase) != 0) {
@@ -54,7 +60,7 @@ record DatosPago(BigDecimal sueldoBase, Boolean asignacionFamiliar, String siste
 
     /** Lo que ya reduce el pago desde el registro del trabajador (vacío si no aplica ninguna excepción). */
     String excepcionesIniciales() {
-        return new DatosPago(sueldoBase, asignacionFamiliar, sistemaPension, afp, tipoComisionAfp, null, null)
+        return new DatosPago(fechaIngreso, fechaCese, sueldoBase, asignacionFamiliar, sistemaPension, afp, tipoComisionAfp, null, null)
                 .cambiosHacia(this);
     }
 
@@ -66,6 +72,10 @@ record DatosPago(BigDecimal sueldoBase, Boolean asignacionFamiliar, String siste
 
     private static String monto(BigDecimal valor) {
         return valor == null ? "-" : valor.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
+    }
+
+    static String fecha(java.time.LocalDate valor) {
+        return valor == null ? "sin fecha" : valor.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
     }
 
     private static String siNo(Boolean valor) {
