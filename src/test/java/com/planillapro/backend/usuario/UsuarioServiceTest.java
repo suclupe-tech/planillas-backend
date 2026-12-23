@@ -3,6 +3,9 @@ package com.planillapro.backend.usuario;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -26,6 +29,7 @@ import com.planillapro.backend.security.AuthenticatedUserService;
 import com.planillapro.backend.shared.exception.AccessDeniedAppException;
 import com.planillapro.backend.shared.exception.ResourceNotFoundException;
 import com.planillapro.backend.usuario.dto.UsuarioRequestDTO;
+import com.planillapro.backend.planilla.AuditoriaPlanillaService;
 import org.mockito.ArgumentCaptor;
 import com.planillapro.backend.shared.exception.BusinessException;
 import com.planillapro.backend.usuario.dto.UsuarioActualizarDTO;
@@ -48,6 +52,9 @@ class UsuarioServiceTest {
     @Mock
     private AuthenticatedUserService authenticatedUserService;
 
+    @Mock
+    private AuditoriaPlanillaService auditoria;
+
     private UsuarioService usuarioService;
 
     @BeforeEach
@@ -57,7 +64,7 @@ class UsuarioServiceTest {
 
     private UsuarioService servicio(boolean permitirCrearSuperAdmin) {
         return new UsuarioService(usuarioRepository, empresaRepository, rolRepository, passwordEncoder,
-                authenticatedUserService, permitirCrearSuperAdmin, List.of("demo@planillapro.pe"), 0);
+                authenticatedUserService, auditoria, permitirCrearSuperAdmin, List.of("demo@planillapro.pe"), 0);
     }
 
     // ---------- Gestión de usuarios de la empresa ----------
@@ -90,7 +97,7 @@ class UsuarioServiceTest {
     @Test
     void elTopeDeUsuariosPorEmpresaSeRespeta() {
         UsuarioService conTope = new UsuarioService(usuarioRepository, empresaRepository, rolRepository,
-                passwordEncoder, authenticatedUserService, true, List.of(), 2);
+                passwordEncoder, authenticatedUserService, auditoria, true, List.of(), 2);
         when(empresaRepository.findById(1L)).thenReturn(Optional.of(empresa(1L)));
         when(rolRepository.findById(3L)).thenReturn(Optional.of(rol(3L, "RRHH")));
         when(usuarioRepository.countByEmpresaId(1L)).thenReturn(2L);
@@ -144,6 +151,7 @@ class UsuarioServiceTest {
         when(usuarioRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         assertThat(usuarioService.cambiarEstado(8L, "INACTIVO").getEstado()).isEqualTo("INACTIVO");
+        verify(auditoria).registrar(any(), isNull(), isNull(), isNull(), eq("DESACTIVAR_USUARIO"), contains("otro@empresa.com"));
     }
 
     @Test
@@ -155,6 +163,8 @@ class UsuarioServiceTest {
 
         assertThat(usuarioService.actualizar(9L, new UsuarioActualizarDTO(4L, " Luis ", "Rojas")))
                 .extracting("rolNombre", "nombres").containsExactly("CONTADOR", "Luis");
+        verify(auditoria).registrar(any(), isNull(), isNull(), isNull(), eq("CAMBIAR_ROL_USUARIO"),
+                contains("de RRHH a CONTADOR"));
     }
 
     @Test
@@ -181,6 +191,9 @@ class UsuarioServiceTest {
         ArgumentCaptor<Usuario> captor = ArgumentCaptor.forClass(Usuario.class);
         verify(usuarioRepository).save(captor.capture());
         assertThat(captor.getValue().getPassword()).isEqualTo("hash");
+        ArgumentCaptor<String> descripcion = ArgumentCaptor.forClass(String.class);
+        verify(auditoria).registrar(any(), isNull(), isNull(), isNull(), eq("RESTABLECER_PASSWORD"), descripcion.capture());
+        assertThat(descripcion.getValue()).doesNotContain("NuevaClave2026");
     }
 
     @Test

@@ -5,6 +5,7 @@ import com.planillapro.backend.shared.exception.AccessDeniedAppException;
 import com.planillapro.backend.shared.exception.BusinessException;
 import com.planillapro.backend.empresa.Empresa;
 import com.planillapro.backend.empresa.EmpresaRepository;
+import com.planillapro.backend.planilla.AuditoriaPlanillaService;
 import com.planillapro.backend.rol.Rol;
 import com.planillapro.backend.rol.RolRepository;
 import com.planillapro.backend.shared.exception.ResourceNotFoundException;
@@ -39,6 +40,7 @@ public class UsuarioService {
     private final AuthenticatedUserService authenticatedUserService;
     // En la demo pública nadie puede crear más SUPER_ADMIN (app.plataforma.permitir-crear-super-admin=false).
     private final boolean permitirCrearSuperAdmin;
+    private final AuditoriaPlanillaService auditoria;
     // En la demo, las cuentas públicas no se desactivan ni cambian de rol o contraseña.
     private final List<String> emailsProtegidos;
     private final int maxPorEmpresa;
@@ -49,6 +51,7 @@ public class UsuarioService {
             RolRepository rolRepository,
             PasswordEncoder passwordEncoder,
             AuthenticatedUserService authenticatedUserService,
+            AuditoriaPlanillaService auditoria,
             @Value("${app.plataforma.permitir-crear-super-admin:true}") boolean permitirCrearSuperAdmin,
             @Value("${app.usuarios.protegidos:}") List<String> emailsProtegidos,
             @Value("${app.usuarios.max-por-empresa:0}") int maxPorEmpresa
@@ -58,11 +61,13 @@ public class UsuarioService {
         this.rolRepository = rolRepository;
         this.passwordEncoder = passwordEncoder;
         this.authenticatedUserService = authenticatedUserService;
+        this.auditoria = auditoria;
         this.permitirCrearSuperAdmin = permitirCrearSuperAdmin;
         this.emailsProtegidos = emailsProtegidos;
         this.maxPorEmpresa = maxPorEmpresa;
     }
 
+    @Transactional
     public UsuarioResponseDTO crear(UsuarioRequestDTO request) {
         authenticatedUserService.validarAccesoEmpresa(request.getEmpresaId());
 
@@ -93,6 +98,8 @@ public class UsuarioService {
         usuario.setEstado("ACTIVO");
 
         Usuario usuarioGuardado = usuarioRepository.save(usuario);
+        auditar(usuarioGuardado, "CREAR_USUARIO", "Se creó el usuario " + describir(usuarioGuardado)
+                + " con el rol " + rol.getNombre());
 
         return convertirAResponse(usuarioGuardado);
     }
@@ -135,10 +142,15 @@ public class UsuarioService {
             }
         }
 
+        String rolAnterior = usuario.getRol().getNombre();
         usuario.setRol(rol);
         usuario.setNombres(request.nombres().trim());
         usuario.setApellidos(request.apellidos().trim());
-        return convertirAResponse(usuarioRepository.save(usuario));
+        Usuario guardado = usuarioRepository.save(usuario);
+        auditar(guardado, cambiaRol ? "CAMBIAR_ROL_USUARIO" : "ACTUALIZAR_USUARIO", cambiaRol
+                ? "Se cambió el rol de " + describir(guardado) + " de " + rolAnterior + " a " + rol.getNombre()
+                : "Se actualizaron los datos de " + describir(guardado));
+        return convertirAResponse(guardado);
     }
 
     @Transactional
@@ -153,8 +165,15 @@ public class UsuarioService {
             validarQueQuedeOtroAdmin(usuario);
         }
 
+        boolean cambia = !estado.equals(usuario.getEstado());
         usuario.setEstado(estado);
-        return convertirAResponse(usuarioRepository.save(usuario));
+        Usuario guardado = usuarioRepository.save(usuario);
+        if (cambia) {
+            boolean desactiva = "INACTIVO".equals(estado);
+            auditar(guardado, desactiva ? "DESACTIVAR_USUARIO" : "ACTIVAR_USUARIO",
+                    (desactiva ? "Se desactivó a " : "Se reactivó a ") + describir(guardado));
+        }
+        return convertirAResponse(guardado);
     }
 
     /** El administrador asigna una contraseña nueva (por ejemplo, si el usuario la olvidó). */
@@ -163,7 +182,19 @@ public class UsuarioService {
         Usuario usuario = cargar(id);
         validarNoProtegido(usuario);
         usuario.setPassword(passwordEncoder.encode(password));
-        return convertirAResponse(usuarioRepository.save(usuario));
+        Usuario guardado = usuarioRepository.save(usuario);
+        // Nunca se guarda la contraseña en la auditoría: solo que fue cambiada y por quién.
+        auditar(guardado, "RESTABLECER_PASSWORD", "Se asignó una contraseña nueva a " + describir(guardado));
+        return convertirAResponse(guardado);
+    }
+
+    /** Los cambios de acceso quedan en la auditoría de la empresa, sin periodo ni trabajador. */
+    private void auditar(Usuario afectado, String accion, String descripcion) {
+        auditoria.registrar(afectado.getEmpresa(), null, null, null, accion, descripcion);
+    }
+
+    private static String describir(Usuario u) {
+        return u.getNombres() + " " + u.getApellidos() + " (" + u.getEmail() + ")";
     }
 
     private Usuario cargar(Long id) {
