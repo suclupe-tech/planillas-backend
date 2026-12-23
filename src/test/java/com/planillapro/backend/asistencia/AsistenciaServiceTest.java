@@ -190,38 +190,102 @@ class AsistenciaServiceTest {
         assertThat(horas[2]).isEqualByComparingTo("0");
     }
 
+    // Semana del lunes 09/11/2026 al domingo 15/11/2026.
+    private static final LocalDate DOMINGO = LocalDate.of(2026, 11, 15);
+
+    private static Asistencia trabajado(LocalDate fecha, String horasDescanso) {
+        Asistencia a = new Asistencia();
+        org.springframework.test.util.ReflectionTestUtils.setField(a, "id", 10L);
+        a.setEmpresaId(1L);
+        a.setTrabajadorId(7L);
+        a.setFecha(fecha);
+        a.setHorasDescanso(new BigDecimal(horasDescanso));
+        return a;
+    }
+
     @Test
     void descansoSustitutorioSoloAplicaSiTrabajoEnDescanso() {
-        Asistencia lunes = new Asistencia();
-        lunes.setFecha(LocalDate.of(2026, 11, 16));
-        lunes.setHorasDescanso(BigDecimal.ZERO);
-
-        assertThatThrownBy(() -> AsistenciaService.aplicarDescansoSustitutorio(lunes, LocalDate.of(2026, 11, 18)))
+        assertThatThrownBy(() -> AsistenciaService.validarFechaSustitutoria(
+                trabajado(LocalDate.of(2026, 11, 16), "0"), LocalDate.of(2026, 11, 18), false, true))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("solo aplica");
     }
 
     @Test
     void descansoSustitutorioNoPuedeSerElMismoDia() {
-        Asistencia domingo = new Asistencia();
-        domingo.setFecha(LocalDate.of(2026, 11, 15));
-        domingo.setHorasDescanso(new BigDecimal("5"));
-
-        assertThatThrownBy(() -> AsistenciaService.aplicarDescansoSustitutorio(domingo, LocalDate.of(2026, 11, 15)))
-                .isInstanceOf(BusinessException.class)
+        assertThatThrownBy(() -> AsistenciaService.validarFechaSustitutoria(trabajado(DOMINGO, "5"), DOMINGO, true, true))
                 .hasMessage("El día libre a cambio debe ser distinto del día trabajado");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"2026-11-09", "2026-11-11", "2026-11-14"})
+    void descansoSemanalSeCompensaEnLaMismaSemanaDeLunesADomingo(String dia) {
+        AsistenciaService.validarFechaSustitutoria(trabajado(DOMINGO, "5"), LocalDate.parse(dia), true, true);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"2026-11-08", "2026-11-16", "2026-11-18", "2027-01-05"})
+    void descansoSemanalFueraDeLaSemanaPagaElCienPorCiento(String dia) {
+        assertThatThrownBy(() -> AsistenciaService.validarFechaSustitutoria(trabajado(DOMINGO, "5"), LocalDate.parse(dia), true, true))
+                .hasMessageContaining("misma semana (del lunes 09/11/2026 al domingo 15/11/2026)")
+                .hasMessageContaining("art. 3");
+    }
+
     @Test
-    void descansoSustitutorioSeGuardaYSePuedeQuitar() {
-        Asistencia domingo = new Asistencia();
-        domingo.setFecha(LocalDate.of(2026, 11, 15));
-        domingo.setHorasDescanso(new BigDecimal("5"));
+    void feriadoTrabajadoSinPlazoLegalPeroConLimiteDeNoventaDias() {
+        LocalDate feriado = LocalDate.of(2026, 12, 8);   // martes
+        AsistenciaService.validarFechaSustitutoria(trabajado(feriado, "8"), LocalDate.of(2027, 1, 20), false, true);
+        AsistenciaService.validarFechaSustitutoria(trabajado(feriado, "8"), LocalDate.of(2026, 12, 2), false, true);
+        assertThatThrownBy(() -> AsistenciaService.validarFechaSustitutoria(
+                trabajado(feriado, "8"), feriado.plusDays(91), false, true))
+                .hasMessageContaining("90 días");
+    }
 
-        AsistenciaService.aplicarDescansoSustitutorio(domingo, LocalDate.of(2026, 11, 18));
-        assertThat(domingo.getFechaDescansoSustitutorio()).isEqualTo(LocalDate.of(2026, 11, 18));
+    @Test
+    void elDiaLibreTieneQueSerLaborable() {
+        assertThatThrownBy(() -> AsistenciaService.validarFechaSustitutoria(
+                trabajado(DOMINGO, "5"), LocalDate.of(2026, 11, 14), true, false))
+                .hasMessageContaining("ya es día de descanso o feriado");
+    }
 
-        AsistenciaService.aplicarDescansoSustitutorio(domingo, null);
+    @Test
+    void elDiaLibreNoPuedeTenerHorasTrabajadas() {
+        when(horarioEmpresaService.esDescansoSemanal(1L, DOMINGO)).thenReturn(true);
+        when(horarioEmpresaService.diaDe(1L, LocalDate.of(2026, 11, 11))).thenReturn(HorarioEmpresaService.diaPorDefecto(3));
+        Asistencia miercoles = trabajado(LocalDate.of(2026, 11, 11), "0");
+        org.springframework.test.util.ReflectionTestUtils.setField(miercoles, "id", 11L);
+        miercoles.setHorasTrabajadas(new BigDecimal("8"));
+        when(asistenciaRepository.findByTrabajadorIdAndFecha(7L, LocalDate.of(2026, 11, 11))).thenReturn(Optional.of(miercoles));
+
+        assertThatThrownBy(() -> asistenciaService.aplicarDescansoSustitutorio(trabajado(DOMINGO, "5"), LocalDate.of(2026, 11, 11)))
+                .hasMessageContaining("tiene horas trabajadas");
+    }
+
+    @Test
+    void unDiaLibreCompensaUnSoloDiaTrabajado() {
+        LocalDate sabado = LocalDate.of(2026, 11, 14);
+        when(horarioEmpresaService.esDescansoSemanal(1L, DOMINGO)).thenReturn(true);
+        when(horarioEmpresaService.diaDe(1L, sabado)).thenReturn(HorarioEmpresaService.diaPorDefecto(6));
+        Asistencia otroDia = trabajado(LocalDate.of(2026, 11, 10), "4");
+        org.springframework.test.util.ReflectionTestUtils.setField(otroDia, "id", 99L);
+        when(asistenciaRepository.findByTrabajadorIdAndFechaDescansoSustitutorio(7L, sabado)).thenReturn(List.of(otroDia));
+
+        assertThatThrownBy(() -> asistenciaService.aplicarDescansoSustitutorio(trabajado(DOMINGO, "5"), sabado))
+                .hasMessageContaining("un día libre compensa un solo día");
+    }
+
+    @Test
+    void descansoSustitutorioValidoSeGuardaYSePuedeQuitar() {
+        LocalDate miercoles = LocalDate.of(2026, 11, 11);
+        when(horarioEmpresaService.esDescansoSemanal(1L, DOMINGO)).thenReturn(true);
+        when(horarioEmpresaService.diaDe(1L, miercoles)).thenReturn(HorarioEmpresaService.diaPorDefecto(3));
+        when(asistenciaRepository.findByTrabajadorIdAndFecha(7L, miercoles)).thenReturn(Optional.empty());
+        Asistencia domingo = trabajado(DOMINGO, "5");
+
+        asistenciaService.aplicarDescansoSustitutorio(domingo, miercoles);
+        assertThat(domingo.getFechaDescansoSustitutorio()).isEqualTo(miercoles);
+
+        asistenciaService.aplicarDescansoSustitutorio(domingo, null);
         assertThat(domingo.getFechaDescansoSustitutorio()).isNull();
     }
 

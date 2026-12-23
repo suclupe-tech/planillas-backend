@@ -235,9 +235,9 @@ public class DatosDemo implements ApplicationRunner {
         trabajoDescanso(empresa, marco, "2026-11-15");
         // Jorge trabajó el feriado del 08/12 (Inmaculada Concepción): también va al 100 %.
         trabajoDescanso(empresa, jorge, "2026-12-08");
-        // Lucía trabajó el domingo 29/11 pero descansó el miércoles 02/12 a cambio: no lleva recargo.
+        // Lucía trabajó el domingo 29/11 y descansó el miércoles 25/11 de esa misma semana: no lleva recargo.
         Asistencia compensada = trabajoDescanso(empresa, lucia, "2026-11-29");
-        compensada.setFechaDescansoSustitutorio(LocalDate.of(2026, 12, 2));
+        compensada.setFechaDescansoSustitutorio(LocalDate.of(2026, 11, 25));
         asistencias.save(compensada);
 
         PeriodoPlanilla setiembre = mensual(empresa, 9, "Setiembre");

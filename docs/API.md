@@ -168,8 +168,17 @@ mensual lo paga con el concepto `TRABAJO_DESCANSO` (PLAME 0107) con sobretasa de
 con valor hora = remuneración / 30 / jornada diaria. Paga AFP/ONP, EsSalud y renta
 de quinta. Si el trabajador recibió otro día de descanso a cambio (descanso
 sustitutorio), se indica en la asistencia con `fechaDescansoSustitutorio`: esas horas
-quedan registradas pero no se pagan con sobretasa. Solo se acepta si ese día hubo
-horas en descanso o feriado y si la fecha es distinta del día trabajado.
+quedan registradas pero no se pagan con sobretasa. Reglas:
+
+- Solo si ese día hubo horas en descanso o feriado, y en una fecha distinta.
+- **Descanso semanal trabajado:** el día libre va en la misma semana, de lunes a domingo
+  (art. 3: "sin sustituirlo por otro día en la misma semana"). Si el día era a la vez
+  descanso y feriado, se aplica esta regla.
+- **Feriado trabajado:** la ley no fija plazo (art. 9); el sistema acepta hasta 90 días
+  antes o después para evitar errores de fecha.
+- El día libre debe ser laborable (no otro día de descanso ni un feriado), sin horas
+  trabajadas registradas, y compensa un solo día trabajado (índice único en la base, V36).
+- Si ese día libre se vuelve feriado después, se quita y vuelve el recargo del 100 %.
 
 ### Feriados
 

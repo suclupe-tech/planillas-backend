@@ -71,7 +71,7 @@ class TrabajoDescansoPlanillaTest {
 
     @Test
     void conDescansoSustitutorioNoSePagaRecargo() {
-        Map<String, DetallePlanilla> porCodigo = generarConDomingo(LocalDate.of(2027, 1, 13));
+        Map<String, DetallePlanilla> porCodigo = generarConDomingo(LocalDate.of(2027, 1, 6));
 
         assertThat(porCodigo).doesNotContainKey("TRABAJO_DESCANSO");
         assertThat(porCodigo.get("ONP").getMonto()).isEqualByComparingTo("312.00");
