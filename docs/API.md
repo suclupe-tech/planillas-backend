@@ -186,6 +186,12 @@ Lo que trabajan en su descanso semanal no lleva `TRABAJO_DESCANSO`. Los feriados
 coincidan con su descanso: el art. 5 solo habla del descanso semanal. La asistencia devuelve
 `descansoExceptuado: true` en esos días.
 
+**Fuera de la jornada máxima** (sin horas extra): campo `exclusionJornada` del trabajador
+(`DIRECCION`, `CONFIANZA`, `SIN_FISCALIZACION`, `INTERMITENTE`; vacío = jornada normal).
+D.S. 007-2002-TR, art. 5 y D.S. 008-2002-TR, arts. 10-11. Sus horas extra no entran a la planilla,
+al PLAME ni a la boleta. El personal de confianza solo se excluye si no tiene control efectivo de su
+horario. Es independiente de `excepcionDescanso`: cada uno tiene su propia base legal.
+
 ### Feriados
 
 ```http

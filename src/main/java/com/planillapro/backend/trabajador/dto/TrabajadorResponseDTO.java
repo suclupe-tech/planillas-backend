@@ -47,6 +47,7 @@ public class TrabajadorResponseDTO {
     private String sexo;
     private String categoriaOcupacional;
     private String excepcionDescanso;
+    private String exclusionJornada;
     private String ocupacionCodigo;
     private String ocupacionNombre;
     private String situacionEducativa;

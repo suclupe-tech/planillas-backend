@@ -99,6 +99,10 @@ public class TrabajadorRequestDTO {
             message = "La excepción de descanso debe ser FAMILIAR, DIRECCION, SIN_FISCALIZACION o PARTICIPACION_TARIFA")
     private String excepcionDescanso;
 
+    @Pattern(regexp = "^$|DIRECCION|CONFIANZA|SIN_FISCALIZACION|INTERMITENTE",
+            message = "La exclusión de jornada debe ser DIRECCION, CONFIANZA, SIN_FISCALIZACION o INTERMITENTE")
+    private String exclusionJornada;
+
     @Pattern(regexp = "^$|\\d{6}", message = "El código de ocupación tiene 6 dígitos")
     private String ocupacionCodigo;
 
