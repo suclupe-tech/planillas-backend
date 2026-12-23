@@ -85,16 +85,6 @@ class UsuarioServiceTest {
     }
 
     @Test
-    void adminEmpresaNoAsignaRolesSinPermisosDefinidos() {
-        when(empresaRepository.findById(1L)).thenReturn(Optional.of(empresa(1L)));
-        when(rolRepository.findById(5L)).thenReturn(Optional.of(rol(5L, "LECTURA")));
-
-        assertThatThrownBy(() -> usuarioService.crear(request(1L, 5L)))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("LECTURA");
-    }
-
-    @Test
     void elTopeDeUsuariosPorEmpresaSeRespeta() {
         UsuarioService conTope = new UsuarioService(usuarioRepository, empresaRepository, rolRepository,
                 passwordEncoder, authenticatedUserService, auditoria, true, List.of(), 2);

@@ -32,7 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class UsuarioService {
 
     static final String ADMIN_EMPRESA = "ADMIN_EMPRESA";
-    /** Roles que un ADMIN_EMPRESA puede asignar (LECTURA aún no tiene permisos definidos). */
+    /** Roles que un ADMIN_EMPRESA puede asignar (SUPER_ADMIN no). */
     static final Set<String> ROLES_DE_EMPRESA = Set.of(ADMIN_EMPRESA, "RRHH", "CONTADOR");
 
     private final UsuarioRepository usuarioRepository;
