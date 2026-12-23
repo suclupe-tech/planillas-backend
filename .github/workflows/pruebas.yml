@@ -1,0 +1,60 @@
+# Corre todas las pruebas en cada PR y en cada cambio a main.
+name: Pruebas
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: planillapro_ci
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Valores solo para la base temporal de las pruebas; no son secretos reales.
+      DB_URL: jdbc:postgresql://localhost:5432/planillapro_ci
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      JWT_SECRET: clave-solo-para-pruebas-de-ci-de-32-caracteres-o-mas
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Pruebas
+        run: sh mvnw -B -ntp test
+
+      - name: Resultados de las pruebas que fallaron
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: target/surefire-reports
+          retention-days: 7
