@@ -114,6 +114,15 @@ public class HorarioEmpresaService {
         return horario;
     }
 
+    /** Si la fecha cae en el día de descanso semanal del horario (sin mirar feriados). */
+    public boolean esDescansoSemanal(Long empresaId, LocalDate fecha) {
+        int dia = fecha.getDayOfWeek().getValue();
+        BigDecimal jornada = repository.findByEmpresaIdAndDiaSemana(empresaId, (short) dia)
+                .map(HorarioEmpresa::getHorasJornada)
+                .orElseGet(() -> diaPorDefecto(dia).horasJornada());
+        return jornada.signum() == 0;
+    }
+
     private HorarioEmpresaDTO respuesta(List<DiaHorarioDTO> dias, boolean personalizado) {
         BigDecimal total = dias.stream()
                 .map(DiaHorarioDTO::horasJornada)

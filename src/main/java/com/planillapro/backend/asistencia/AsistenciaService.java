@@ -60,6 +60,7 @@ public class AsistenciaService {
         asistencia.setObservacion(request.getObservacion());
 
         calcularHoras(asistencia);
+        validarQueNoEsSuDiaLibre(asistencia);
         aplicarDescansoSustitutorio(asistencia, request.getFechaDescansoSustitutorio());
 
         Asistencia asistenciaGuardada = asistenciaRepository.save(asistencia);
@@ -123,6 +124,7 @@ public class AsistenciaService {
         asistencia.setObservacion(request.getObservacion());
 
         calcularHoras(asistencia);
+        validarQueNoEsSuDiaLibre(asistencia);
         aplicarDescansoSustitutorio(asistencia, request.getFechaDescansoSustitutorio());
 
         Asistencia asistenciaActualizada = asistenciaRepository.save(asistencia);
@@ -149,6 +151,15 @@ public class AsistenciaService {
             }
 
             if (distinto(extraAntes, a.getHorasExtra()) || distinto(descansoAntes, a.getHorasDescanso())) {
+                asistenciaRepository.save(a);
+                cambiadas++;
+            }
+        }
+        // Si la fecha pasó a ser feriado, ya no sirve como día libre a cambio: ese día descansaba igual.
+        // Se quita y el trabajo compensado vuelve a pagarse con la sobretasa del 100 %.
+        if (horarioEmpresaService.diaDe(empresaId, fecha).horasJornada().signum() == 0) {
+            for (Asistencia a : asistenciaRepository.findByEmpresaIdAndFechaDescansoSustitutorio(empresaId, fecha)) {
+                a.setFechaDescansoSustitutorio(null);
                 asistenciaRepository.save(a);
                 cambiadas++;
             }
@@ -191,23 +202,95 @@ public class AsistenciaService {
         return trabajador;
     }
 
+    /** Máximo entre el feriado trabajado y su día libre: la ley no fija plazo, esto solo evita errores de fecha. */
+    static final int DIAS_MAXIMOS_FERIADO = 90;
+
     /**
-     * Día libre que la empresa dio a cambio de trabajar el descanso o un feriado. Solo aplica si ese
-     * día hubo horas en descanso o feriado, y no puede ser el mismo día trabajado.
+     * Día libre que la empresa dio a cambio de trabajar el descanso semanal o un feriado. Si es válido,
+     * ese día no lleva la sobretasa del 100 % (D.Leg. 713, arts. 3 y 9).
      */
-    static void aplicarDescansoSustitutorio(Asistencia asistencia, LocalDate fechaSustitutoria) {
+    void aplicarDescansoSustitutorio(Asistencia asistencia, LocalDate fechaSustitutoria) {
         if (fechaSustitutoria == null) {
             asistencia.setFechaDescansoSustitutorio(null);
             return;
         }
+        Long empresaId = asistencia.getEmpresaId();
+        validarFechaSustitutoria(asistencia, fechaSustitutoria,
+                horarioEmpresaService.esDescansoSemanal(empresaId, asistencia.getFecha()),
+                horarioEmpresaService.diaDe(empresaId, fechaSustitutoria).horasJornada().signum() > 0);
+
+        asistenciaRepository.findByTrabajadorIdAndFecha(asistencia.getTrabajadorId(), fechaSustitutoria)
+                .filter(otra -> otra.getHorasTrabajadas() != null && otra.getHorasTrabajadas().signum() > 0)
+                .ifPresent(otra -> {
+                    throw new BusinessException("El " + ddmm(fechaSustitutoria)
+                            + " el trabajador tiene horas trabajadas registradas: no fue un día libre");
+                });
+        boolean yaUsado = asistenciaRepository
+                .findByTrabajadorIdAndFechaDescansoSustitutorio(asistencia.getTrabajadorId(), fechaSustitutoria)
+                .stream()
+                .anyMatch(otra -> !otra.getId().equals(asistencia.getId()));
+        if (yaUsado) {
+            throw new BusinessException("El " + ddmm(fechaSustitutoria)
+                    + " ya es el día libre a cambio de otro día trabajado: un día libre compensa un solo día");
+        }
+        asistencia.setFechaDescansoSustitutorio(fechaSustitutoria);
+    }
+
+    /**
+     * Reglas que dependen solo de las fechas.
+     * <ul>
+     *   <li>Descanso semanal trabajado: el día libre va en la misma semana, de lunes a domingo (art. 3).
+     *       Si el día también era feriado se aplica esta regla, la más estricta.</li>
+     *   <li>Feriado trabajado: la ley no fija plazo (art. 9); se limita a {@value #DIAS_MAXIMOS_FERIADO} días.</li>
+     *   <li>El día libre tiene que ser laborable: dar libre un domingo de descanso o un feriado no compensa nada.</li>
+     * </ul>
+     */
+    static void validarFechaSustitutoria(Asistencia asistencia, LocalDate sustituto,
+                                         boolean trabajoEnDescansoSemanal, boolean sustitutoLaborable) {
         if (asistencia.getHorasDescanso() == null || asistencia.getHorasDescanso().signum() <= 0) {
             throw new BusinessException(
                     "El descanso sustitutorio solo aplica cuando se trabajó en el día de descanso o en un feriado");
         }
-        if (fechaSustitutoria.equals(asistencia.getFecha())) {
+        LocalDate trabajado = asistencia.getFecha();
+        if (sustituto.equals(trabajado)) {
             throw new BusinessException("El día libre a cambio debe ser distinto del día trabajado");
         }
-        asistencia.setFechaDescansoSustitutorio(fechaSustitutoria);
+        if (trabajoEnDescansoSemanal) {
+            LocalDate lunes = trabajado.with(java.time.DayOfWeek.MONDAY);
+            LocalDate domingo = trabajado.with(java.time.DayOfWeek.SUNDAY);
+            if (sustituto.isBefore(lunes) || sustituto.isAfter(domingo)) {
+                throw new BusinessException("Por trabajar su día de descanso semanal, el día libre debe darse en la misma "
+                        + "semana (del lunes " + ddmm(lunes) + " al domingo " + ddmm(domingo) + "). Si no, corresponde "
+                        + "pagar ese día con sobretasa del 100 % (D.Leg. 713, art. 3)");
+            }
+        } else if (Math.abs(sustituto.toEpochDay() - trabajado.toEpochDay()) > DIAS_MAXIMOS_FERIADO) {
+            throw new BusinessException("El día libre a cambio del feriado debe estar a no más de "
+                    + DIAS_MAXIMOS_FERIADO + " días del día trabajado");
+        }
+        if (!sustitutoLaborable) {
+            throw new BusinessException("El " + ddmm(sustituto) + " ya es día de descanso o feriado: "
+                    + "el día libre a cambio tiene que ser un día laborable");
+        }
+    }
+
+    /** Si este día es el día libre a cambio de otro, no puede tener horas trabajadas. */
+    private void validarQueNoEsSuDiaLibre(Asistencia asistencia) {
+        if (asistencia.getHorasTrabajadas() == null || asistencia.getHorasTrabajadas().signum() <= 0) {
+            return;
+        }
+        asistenciaRepository.findByTrabajadorIdAndFechaDescansoSustitutorio(
+                        asistencia.getTrabajadorId(), asistencia.getFecha())
+                .stream()
+                .filter(otra -> !otra.getId().equals(asistencia.getId()))
+                .findFirst()
+                .ifPresent(otra -> {
+                    throw new BusinessException("El " + ddmm(asistencia.getFecha()) + " es el día libre a cambio del "
+                            + ddmm(otra.getFecha()) + " trabajado. Quita ese descanso sustitutorio antes de registrar horas");
+                });
+    }
+
+    private static String ddmm(LocalDate fecha) {
+        return String.format("%02d/%02d/%d", fecha.getDayOfMonth(), fecha.getMonthValue(), fecha.getYear());
     }
 
     private void calcularHoras(Asistencia asistencia) {
