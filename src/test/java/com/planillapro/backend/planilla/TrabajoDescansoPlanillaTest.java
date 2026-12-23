@@ -106,11 +106,31 @@ class TrabajoDescansoPlanillaTest {
         assertThat(porCodigo.get("TRABAJO_DESCANSO").getMonto()).isEqualByComparingTo("100.00");
     }
 
+    @Test
+    void sinExclusionLasHorasExtraSePagan() {
+        Map<String, DetallePlanilla> normal = generar(LocalDate.of(2027, 1, 13), null, null, null, "3");
+        assertThat(normal.get("HORAS_EXTRA").getMonto()).isPositive();
+    }
+
+    @Test
+    void sinHorasExtraSiEstaFueraDeLaJornadaMaxima() {
+        Map<String, DetallePlanilla> porCodigo = generar(LocalDate.of(2027, 1, 13), null, null, "DIRECCION", "3");
+
+        assertThat(porCodigo).doesNotContainKey("HORAS_EXTRA");
+        assertThat(porCodigo.get("ONP").getMonto()).isEqualByComparingTo("312.00");
+    }
+
     private Map<String, DetallePlanilla> generarConDomingo(LocalDate sustitutorio) {
         return generar(LocalDate.of(2027, 1, 10), sustitutorio, null);
     }
 
     private Map<String, DetallePlanilla> generar(LocalDate fechaTrabajada, LocalDate sustitutorio, String excepcion) {
+        return generar(fechaTrabajada, sustitutorio, excepcion, null, null);
+    }
+
+    /** Con horasExtra != null registra un día laborable con esas horas extra en vez de un día de descanso. */
+    private Map<String, DetallePlanilla> generar(LocalDate fechaTrabajada, LocalDate sustitutorio, String excepcion,
+                                                 String exclusionJornada, String horasExtra) {
         Trabajador t = new Trabajador();
         t.setEmpresa(empresa);
         t.setTipoDocumento("DNI");
@@ -120,6 +140,7 @@ class TrabajoDescansoPlanillaTest {
         t.setSueldoBase(new BigDecimal("2400"));
         t.setFechaIngreso(LocalDate.of(2024, 1, 1));
         t.setExcepcionDescanso(excepcion);
+        t.setExclusionJornada(exclusionJornada);
         t = trabajadores.save(t);
 
         // Domingo 10/01/2027: 5 h en su día de descanso, sin horas extra.
@@ -127,9 +148,15 @@ class TrabajoDescansoPlanillaTest {
         a.setEmpresaId(empresa.getId());
         a.setTrabajadorId(t.getId());
         a.setFecha(fechaTrabajada);
-        a.setHorasTrabajadas(new BigDecimal("5"));
-        a.setHorasExtra(BigDecimal.ZERO);
-        a.setHorasDescanso(new BigDecimal("5"));
+        if (horasExtra == null) {
+            a.setHorasTrabajadas(new BigDecimal("5"));
+            a.setHorasExtra(BigDecimal.ZERO);
+            a.setHorasDescanso(new BigDecimal("5"));
+        } else {
+            a.setHorasTrabajadas(new BigDecimal("8").add(new BigDecimal(horasExtra)));
+            a.setHorasExtra(new BigDecimal(horasExtra));
+            a.setHorasDescanso(BigDecimal.ZERO);
+        }
         a.setEstado("ASISTIO");
         a.setFechaDescansoSustitutorio(sustitutorio);
         asistencias.save(a);

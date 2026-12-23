@@ -134,6 +134,10 @@ public class JornadaLaboral {
 
     /** Horas extra de cada día del periodo, solo dentro del tiempo en que el trabajador estuvo contratado. */
     public List<BigDecimal> horasExtraPorDia(PeriodoPlanilla periodo, Trabajador trabajador) {
+        // Fuera de la jornada máxima no hay sobretiempo (D.S. 007-2002-TR, art. 5; D.S. 008-2002-TR, art. 11).
+        if (trabajador.getExclusionJornada() != null) {
+            return List.of();
+        }
         return asistenciasContratado(periodo, trabajador).stream()
                 .map(Asistencia::getHorasExtra)
                 .filter(Objects::nonNull)

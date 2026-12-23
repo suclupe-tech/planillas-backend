@@ -123,6 +123,17 @@ public class AsistenciaResponseDTO {
         this.observacion = observacion;
     }
 
+    /** No comprendido en la jornada máxima: sus horas extra no se pagan como sobretiempo. */
+    private boolean fueraJornadaMaxima;
+
+    public boolean isFueraJornadaMaxima() {
+        return fueraJornadaMaxima;
+    }
+
+    public void setFueraJornadaMaxima(boolean fueraJornadaMaxima) {
+        this.fueraJornadaMaxima = fueraJornadaMaxima;
+    }
+
     /** Trabajador exceptuado (D.S. 012-92-TR, art. 5): esas horas en descanso semanal no llevan recargo. */
     private boolean descansoExceptuado;
 

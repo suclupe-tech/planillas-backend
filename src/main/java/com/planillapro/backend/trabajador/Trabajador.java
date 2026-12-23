@@ -114,6 +114,13 @@ public class Trabajador {
     @Column(name = "excepcion_descanso", length = 25)
     private String excepcionDescanso;
 
+    /**
+     * No comprendido en la jornada máxima, sin horas extra: DIRECCION, CONFIANZA (sin control efectivo del
+     * tiempo de trabajo), SIN_FISCALIZACION o INTERMITENTE (D.S. 007-2002-TR, art. 5; D.S. 008-2002-TR, arts. 10-11).
+     */
+    @Column(name = "exclusion_jornada", length = 25)
+    private String exclusionJornada;
+
     /** Tabla 30 de SUNAT. */
     @Column(name = "ocupacion_codigo", length = 6)
     private String ocupacionCodigo;

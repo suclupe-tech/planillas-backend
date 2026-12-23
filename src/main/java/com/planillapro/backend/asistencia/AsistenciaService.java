@@ -383,6 +383,7 @@ public class AsistenciaService {
         response.setHorasExtra(asistencia.getHorasExtra());
         response.setHorasDescanso(asistencia.getHorasDescanso());
         response.setFechaDescansoSustitutorio(asistencia.getFechaDescansoSustitutorio());
+        response.setFueraJornadaMaxima(trabajador != null && trabajador.getExclusionJornada() != null);
         response.setDescansoExceptuado(asistencia.getHorasDescanso() != null && asistencia.getHorasDescanso().signum() > 0
                 && excepcionDescanso.sinRecargo(trabajador, asistencia.getEmpresaId(), asistencia.getFecha()));
         response.setEstado(asistencia.getEstado());
