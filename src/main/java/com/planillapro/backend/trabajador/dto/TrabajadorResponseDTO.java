@@ -46,6 +46,7 @@ public class TrabajadorResponseDTO {
     private Boolean tieneAsignacionFamiliar;
     private String sexo;
     private String categoriaOcupacional;
+    private String excepcionDescanso;
     private String ocupacionCodigo;
     private String ocupacionNombre;
     private String situacionEducativa;

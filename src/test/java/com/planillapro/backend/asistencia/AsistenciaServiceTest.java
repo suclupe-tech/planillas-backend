@@ -49,6 +49,9 @@ class AsistenciaServiceTest {
     @Mock
     private HorarioEmpresaService horarioEmpresaService;
 
+    @Mock
+    private com.planillapro.backend.horario.ExcepcionDescanso excepcionDescanso;
+
     @InjectMocks
     private AsistenciaService asistenciaService;
 

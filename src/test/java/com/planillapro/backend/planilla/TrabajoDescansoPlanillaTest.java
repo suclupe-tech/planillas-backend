@@ -90,7 +90,27 @@ class TrabajoDescansoPlanillaTest {
         assertThat(porCodigo.get("ESSALUD").getMonto()).isEqualByComparingTo("225.00");
     }
 
+    @Test
+    void personalDeDireccionNoCobraRecargoPorTrabajarSuDescansoSemanal() {
+        Map<String, DetallePlanilla> porCodigo = generar(LocalDate.of(2027, 1, 10), null, "DIRECCION");
+
+        assertThat(porCodigo).doesNotContainKey("TRABAJO_DESCANSO");
+        assertThat(porCodigo.get("ONP").getMonto()).isEqualByComparingTo("312.00");
+    }
+
+    @Test
+    void laExcepcionNoAlcanzaALosFeriados() {
+        // Viernes 01/01/2027 (Año Nuevo): el art. 5 solo habla del descanso semanal; el feriado se paga al 100 %.
+        Map<String, DetallePlanilla> porCodigo = generar(LocalDate.of(2027, 1, 1), null, "DIRECCION");
+
+        assertThat(porCodigo.get("TRABAJO_DESCANSO").getMonto()).isEqualByComparingTo("100.00");
+    }
+
     private Map<String, DetallePlanilla> generarConDomingo(LocalDate sustitutorio) {
+        return generar(LocalDate.of(2027, 1, 10), sustitutorio, null);
+    }
+
+    private Map<String, DetallePlanilla> generar(LocalDate fechaTrabajada, LocalDate sustitutorio, String excepcion) {
         Trabajador t = new Trabajador();
         t.setEmpresa(empresa);
         t.setTipoDocumento("DNI");
@@ -99,13 +119,14 @@ class TrabajoDescansoPlanillaTest {
         t.setNombres("Luis");
         t.setSueldoBase(new BigDecimal("2400"));
         t.setFechaIngreso(LocalDate.of(2024, 1, 1));
+        t.setExcepcionDescanso(excepcion);
         t = trabajadores.save(t);
 
         // Domingo 10/01/2027: 5 h en su día de descanso, sin horas extra.
         Asistencia a = new Asistencia();
         a.setEmpresaId(empresa.getId());
         a.setTrabajadorId(t.getId());
-        a.setFecha(LocalDate.of(2027, 1, 10));
+        a.setFecha(fechaTrabajada);
         a.setHorasTrabajadas(new BigDecimal("5"));
         a.setHorasExtra(BigDecimal.ZERO);
         a.setHorasDescanso(new BigDecimal("5"));

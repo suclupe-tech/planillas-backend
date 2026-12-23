@@ -107,6 +107,13 @@ public class Trabajador {
     @Column(name = "categoria_ocupacional", length = 10)
     private String categoriaOcupacional;
 
+    /**
+     * Excepción al pago por trabajar el descanso semanal (D.S. 012-92-TR, art. 5): FAMILIAR, DIRECCION,
+     * SIN_FISCALIZACION o PARTICIPACION_TARIFA. Null = régimen normal. Los feriados se pagan igual.
+     */
+    @Column(name = "excepcion_descanso", length = 25)
+    private String excepcionDescanso;
+
     /** Tabla 30 de SUNAT. */
     @Column(name = "ocupacion_codigo", length = 6)
     private String ocupacionCodigo;

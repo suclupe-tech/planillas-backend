@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.planillapro.backend.asistencia.Asistencia;
 import com.planillapro.backend.asistencia.AsistenciaRepository;
+import com.planillapro.backend.horario.ExcepcionDescanso;
 import com.planillapro.backend.periodo.PeriodoPlanilla;
 import com.planillapro.backend.planilla.TipoPlanilla;
 import com.planillapro.backend.planilla.calculo.CalculadoraHorasExtra;
@@ -32,12 +33,15 @@ public class JornadaLaboral {
     private final CalculadoraPlanilla calculadoraPlanilla;
     private final CalculadoraHorasExtra calculadoraHorasExtra;
     private final ParametrosPlanilla parametros;
+    private final ExcepcionDescanso excepcionDescanso;
 
     public JornadaLaboral(VacacionRepository vacacionRepository,
                           AsistenciaRepository asistenciaRepository,
                           CalculadoraPlanilla calculadoraPlanilla,
                           CalculadoraHorasExtra calculadoraHorasExtra,
-                          ParametrosPlanilla parametros) {
+                          ParametrosPlanilla parametros,
+                          ExcepcionDescanso excepcionDescanso) {
+        this.excepcionDescanso = excepcionDescanso;
         this.vacacionRepository = vacacionRepository;
         this.asistenciaRepository = asistenciaRepository;
         this.calculadoraPlanilla = calculadoraPlanilla;
@@ -144,6 +148,7 @@ public class JornadaLaboral {
     public BigDecimal horasDescanso(PeriodoPlanilla periodo, Trabajador trabajador) {
         return asistenciasContratado(periodo, trabajador).stream()
                 .filter(a -> a.getFechaDescansoSustitutorio() == null)
+                .filter(a -> !excepcionDescanso.sinRecargo(trabajador, a.getEmpresaId(), a.getFecha()))
                 .map(Asistencia::getHorasDescanso)
                 .filter(Objects::nonNull)
                 .filter(h -> h.signum() > 0)

@@ -95,6 +95,10 @@ public class TrabajadorRequestDTO {
     @Pattern(regexp = "^$|EJECUTIVO|EMPLEADO|OBRERO", message = "La categoría debe ser EJECUTIVO, EMPLEADO u OBRERO")
     private String categoriaOcupacional;
 
+    @Pattern(regexp = "^$|FAMILIAR|DIRECCION|SIN_FISCALIZACION|PARTICIPACION_TARIFA",
+            message = "La excepción de descanso debe ser FAMILIAR, DIRECCION, SIN_FISCALIZACION o PARTICIPACION_TARIFA")
+    private String excepcionDescanso;
+
     @Pattern(regexp = "^$|\\d{6}", message = "El código de ocupación tiene 6 dígitos")
     private String ocupacionCodigo;
 
