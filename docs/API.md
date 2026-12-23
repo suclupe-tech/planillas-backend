@@ -537,16 +537,11 @@ GET /api/auditoria-planilla/empresa-actual/csv?...    # mismos filtros, hasta 20
 - Orden: del más reciente al más antiguo. Índice `(empresa_id, fecha_hora DESC, id DESC)` (V34).
 - El CSV usa `;`, lleva BOM para Excel y antepone `'` a celdas que empiezan con `= + - @` (evita fórmulas).
 
-Otros:
-
-```http
-GET /api/auditoria-planilla/empresa-actual          # solo los 200 más recientes
-GET /api/auditoria-planilla/periodo/{periodoId}
-GET /api/auditoria-planilla/accion/{accion}
-GET /api/auditoria-planilla/periodo/{periodoId}/accion/{accion}
-GET /api/auditoria-planilla/trabajador/{trabajadorId}
-GET /api/auditoria-planilla/usuario/{usuarioId}
-```
+- La categoría `accesos` (usuarios, roles y contraseñas) solo la ven `ADMIN_EMPRESA` y `SUPER_ADMIN`. Para RRHH y
+  CONTADOR esos registros no aparecen en la lista, los totales, el filtro de usuarios ni el CSV, y pedir
+  `categoria=accesos` responde 403.
+- No hay otras rutas de auditoría. Las antiguas (`/periodo/{id}`, `/trabajador/{id}`, `/usuario/{id}`, `/accion/{a}`,
+  `/empresa-actual`) se quitaron: las que buscaban por id no comprobaban la empresa.
 
 ---
 

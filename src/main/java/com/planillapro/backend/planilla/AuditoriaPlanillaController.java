@@ -30,13 +30,6 @@ public class AuditoriaPlanillaController {
         this.auditoriaPlanillaService = auditoriaPlanillaService;
     }
 
-    @GetMapping("/periodo/{periodoPlanillaId}")
-    public List<AuditoriaPlanillaResponseDTO> listarPorPeriodo(
-            @PathVariable Long periodoPlanillaId
-    ) {
-        return auditoriaPlanillaService.listarPorPeriodo(periodoPlanillaId);
-    }
-
     /** Una página de la auditoría de la empresa, del más reciente al más antiguo, con filtros opcionales. */
     @GetMapping("/empresa-actual/pagina")
     public PaginaAuditoriaDTO pagina(
@@ -75,43 +68,5 @@ public class AuditoriaPlanillaController {
                         "attachment; filename=\"auditoria-" + LocalDate.now() + ".csv\"")
                 .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
                 .body(contenido);
-    }
-
-    /** Los 200 registros más recientes. Para recorrer todo el historial usar /empresa-actual/pagina. */
-    @GetMapping("/empresa-actual")
-    public List<AuditoriaPlanillaResponseDTO> listarPorEmpresaActual() {
-        return auditoriaPlanillaService.listarPorEmpresaActual();
-    }
-
-    @GetMapping("/accion/{accion}")
-    public List<AuditoriaPlanillaResponseDTO> listarPorAccion(
-            @PathVariable String accion
-    ) {
-        return auditoriaPlanillaService.listarPorAccion(accion);
-    }
-
-    @GetMapping("/periodo/{periodoPlanillaId}/accion/{accion}")
-    public List<AuditoriaPlanillaResponseDTO> listarPorPeriodoYAccion(
-            @PathVariable Long periodoPlanillaId,
-            @PathVariable String accion
-    ) {
-        return auditoriaPlanillaService.listarPorPeriodoYAccion(
-                periodoPlanillaId,
-                accion
-        );
-    }
-
-    @GetMapping("/trabajador/{trabajadorId}")
-    public List<AuditoriaPlanillaResponseDTO> listarPorTrabajador(
-            @PathVariable Long trabajadorId
-    ) {
-        return auditoriaPlanillaService.listarPorTrabajador(trabajadorId);
-    }
-
-    @GetMapping("/usuario/{usuarioId}")
-    public List<AuditoriaPlanillaResponseDTO> listarPorUsuario(
-            @PathVariable Long usuarioId
-    ) {
-        return auditoriaPlanillaService.listarPorUsuario(usuarioId);
     }
 }

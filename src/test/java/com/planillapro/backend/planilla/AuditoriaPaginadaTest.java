@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,7 @@ import com.planillapro.backend.planilla.dto.FiltroAuditoria;
 import com.planillapro.backend.planilla.dto.PaginaAuditoriaDTO;
 import com.planillapro.backend.rol.RolRepository;
 import com.planillapro.backend.security.AuthenticatedUserService;
+import com.planillapro.backend.shared.exception.AccessDeniedAppException;
 import com.planillapro.backend.shared.exception.BusinessException;
 import com.planillapro.backend.trabajador.Trabajador;
 import com.planillapro.backend.trabajador.TrabajadorRepository;
@@ -167,6 +169,38 @@ class AuditoriaPaginadaTest {
                 .isInstanceOf(BusinessException.class);
     }
 
+    @Test
+    void rrhhYContadorNoVenLosAccesos() {
+        for (String rol : List.of("RRHH", "CONTADOR")) {
+            comoRol(ana, rol);
+
+            assertThat(servicio.pagina(FiltroAuditoria.vacio(), 0, 100).totalElementos()).isEqualTo(46);
+            assertThat(servicio.pagina(FiltroAuditoria.vacio(), 0, 100).contenido())
+                    .extracting("accion").doesNotContain("CREAR_USUARIO", "RESTABLECER_PASSWORD");
+            assertThatThrownBy(() -> servicio.pagina(filtro("accesos", null, null, null), 0, 40))
+                    .isInstanceOf(AccessDeniedAppException.class);
+            assertThatThrownBy(() -> servicio.csv(filtro("accesos", null, null, null)))
+                    .isInstanceOf(AccessDeniedAppException.class);
+            assertThat(new String(servicio.csv(FiltroAuditoria.vacio()), StandardCharsets.UTF_8))
+                    .doesNotContain("Marta");
+            // Buscar por quien hizo la acción tampoco los revela.
+            assertThat(servicio.pagina(filtro(null, luis.getId(), null, null), 0, 40).totalElementos()).isZero();
+            assertThat(total("marta")).isZero();
+
+            var opciones = servicio.opciones();
+            assertThat(opciones.total()).isEqualTo(46);
+            assertThat(opciones.porCategoria()).doesNotContainKey("accesos");
+            assertThat(opciones.usuarios()).extracting("nombre").containsExactly("Ana Núñez");
+        }
+    }
+
+    @Test
+    void elAdministradorSiVeLosAccesos() {
+        comoRol(ana, "ADMIN_EMPRESA");
+        assertThat(servicio.pagina(filtro("accesos", null, null, null), 0, 40).totalElementos()).isEqualTo(2);
+        assertThat(servicio.opciones().porCategoria()).containsEntry("accesos", 2L);
+    }
+
     private long total(String q) {
         return servicio.pagina(filtro(null, null, null, q), 0, 40).totalElementos();
     }
@@ -176,8 +210,13 @@ class AuditoriaPaginadaTest {
     }
 
     private void como(Usuario u) {
+        comoRol(u, u.getRol().getNombre());
+    }
+
+    private void comoRol(Usuario u, String rol) {
         when(authenticatedUserService.obtenerUsuarioActual()).thenReturn(u);
         when(authenticatedUserService.obtenerEmpresaIdActual()).thenReturn(u.getEmpresa().getId());
+        when(authenticatedUserService.obtenerRolActual()).thenReturn(rol);
     }
 
     private Empresa empresa(String ruc, String razon) {

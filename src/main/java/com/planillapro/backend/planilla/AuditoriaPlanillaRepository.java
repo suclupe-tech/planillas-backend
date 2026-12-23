@@ -22,29 +22,12 @@ public interface AuditoriaPlanillaRepository extends JpaRepository<AuditoriaPlan
     @EntityGraph(attributePaths = {"usuario", "empresa", "periodoPlanilla", "trabajador", "detallePlanilla"})
     Page<AuditoriaPlanilla> findAll(Specification<AuditoriaPlanilla> spec, Pageable pageable);
 
-    List<AuditoriaPlanilla> findByPeriodoPlanillaIdOrderByFechaHoraDesc(Long periodoPlanillaId);
-
-    List<AuditoriaPlanilla> findByTrabajadorIdOrderByFechaHoraDesc(Long trabajadorId);
-
-    List<AuditoriaPlanilla> findTop200ByEmpresaIdOrderByFechaHoraDesc(Long empresaId);
-
-    List<AuditoriaPlanilla> findByUsuarioIdOrderByFechaHoraDesc(Long usuarioId);
-
-    List<AuditoriaPlanilla> findByEmpresaIdAndAccionOrderByFechaHoraDesc(
-            Long empresaId,
-            String accion
-    );
-
-    List<AuditoriaPlanilla> findByPeriodoPlanillaIdAndAccionOrderByFechaHoraDesc(
-            Long periodoPlanillaId,
-            String accion
-    );
-
     @Query("select a.accion, count(a) from AuditoriaPlanilla a where a.empresa.id = :empresaId group by a.accion")
     List<Object[]> contarPorAccion(@Param("empresaId") Long empresaId);
 
-    @Query("select distinct a.usuario from AuditoriaPlanilla a where a.empresa.id = :empresaId")
-    List<Usuario> usuariosConRegistros(@Param("empresaId") Long empresaId);
+    @Query("select distinct a.usuario from AuditoriaPlanilla a "
+            + "where a.empresa.id = :empresaId and a.accion not in :ocultas")
+    List<Usuario> usuariosConRegistros(@Param("empresaId") Long empresaId, @Param("ocultas") List<String> ocultas);
 
     @Query("select distinct a.periodoPlanilla from AuditoriaPlanilla a where a.empresa.id = :empresaId")
     List<PeriodoPlanilla> periodosConRegistros(@Param("empresaId") Long empresaId);
