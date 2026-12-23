@@ -222,6 +222,33 @@ class CuentaSeguridadIntegracionTest {
         assertThat(login("rocio.ramos@segura.pe", "Temporal-Nueva-55").get("debeCambiarPassword").asBoolean()).isTrue();
     }
 
+    @Test
+    // El contador vive en memoria del contexto: se descarta para no bloquear a las demás pruebas.
+    @org.springframework.test.annotation.DirtiesContext(methodMode = org.springframework.test.annotation.DirtiesContext.MethodMode.AFTER_METHOD)
+    void elLoginSeBloqueaTrasDiezFallosAunqueLuegoLaContrasenaSeaCorrecta() throws Exception {
+        String ip = "192.0.2.77";
+        for (int i = 0; i < 10; i++) {
+            mvc.perform(post("/api/auth/login").header("CF-Connecting-IP", ip).contentType(MediaType.APPLICATION_JSON)
+                            .content(cuerpo("email", "rocio.ramos@segura.pe", "password", "Adivinando-" + i)))
+                    .andExpect(status().isUnauthorized());
+        }
+        // Con la contraseña correcta, desde otra IP: sigue bloqueada y no revela si acertó.
+        mvc.perform(post("/api/auth/login").header("CF-Connecting-IP", "192.0.2.78").contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpo("email", "ROCIO.RAMOS@segura.pe", "password", CLAVE_INICIAL)))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().exists("Retry-After"))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("Demasiados intentos fallidos")));
+        // Un email que no existe se comporta igual: el bloqueo no revela qué cuentas existen.
+        for (int i = 0; i < 10; i++) {
+            mvc.perform(post("/api/auth/login").header("CF-Connecting-IP", "192.0.2.79").contentType(MediaType.APPLICATION_JSON)
+                            .content(cuerpo("email", "nadie@segura.pe", "password", "Adivinando-" + i)))
+                    .andExpect(status().isUnauthorized());
+        }
+        mvc.perform(post("/api/auth/login").header("CF-Connecting-IP", "192.0.2.80").contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpo("email", "nadie@segura.pe", "password", "Cualquiera-1")))
+                .andExpect(status().isTooManyRequests());
+    }
+
     // ---------- ayudas ----------
 
     private JsonNode login(String email, String password) throws Exception {

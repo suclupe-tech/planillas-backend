@@ -63,6 +63,16 @@ restablecimiento), `login` devuelve `debeCambiarPassword: true` y el servidor re
 `403 {"error": "DEBE_CAMBIAR_PASSWORD"}` a todo lo que no sea `/api/cuenta/password` hasta que la cambie.
 Restablecer la contraseña de alguien también cierra sus sesiones abiertas.
 
+**Límite de intentos del login** (`429 Too Many Requests` con cabecera `Retry-After`):
+
+- Por cuenta: 10 fallos en 15 minutos bloquean ese email desde cualquier IP. Un email inexistente se cuenta igual,
+  así el bloqueo no revela qué cuentas existen. Las cuentas públicas de la demo no se bloquean por cuenta
+  (su contraseña es pública; bloquearlas solo permitiría dejar la demo inutilizable).
+- Por IP: 30 fallos en 15 minutos bloquean esa IP para cualquier email. La IP se toma de `CF-Connecting-IP`,
+  luego del primer valor de `X-Forwarded-For` y, si no hay, de la conexión.
+- Mientras está bloqueado no se revisa la contraseña. Un ingreso correcto limpia el contador de la cuenta,
+  no el de la IP. Contadores en memoria, con un tope de 50.000 claves.
+
 **Login.** El email se compara en minúsculas y sin espacios. Una contraseña de más de 72 bytes responde
 "Credenciales incorrectas" (antes era un error 500), y un email inexistente tarda lo mismo que uno existente.
 

@@ -74,6 +74,17 @@ public class GlobalExceptionHandler {
         );
     }
 
+    @ExceptionHandler(DemasiadosIntentosException.class)
+    public org.springframework.http.ResponseEntity<ApiErrorResponse> handleDemasiadosIntentos(
+            DemasiadosIntentosException exception,
+            HttpServletRequest request
+    ) {
+        return org.springframework.http.ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(org.springframework.http.HttpHeaders.RETRY_AFTER, String.valueOf(exception.getSegundos()))
+                .body(new ApiErrorResponse(HttpStatus.TOO_MANY_REQUESTS.value(), "Too Many Requests",
+                        exception.getMessage(), request.getRequestURI()));
+    }
+
     @ExceptionHandler(UnauthorizedException.class)
     @ResponseStatus(HttpStatus.UNAUTHORIZED)
     public ApiErrorResponse handleUnauthorizedException(
