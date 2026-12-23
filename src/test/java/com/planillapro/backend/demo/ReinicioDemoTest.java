@@ -32,4 +32,19 @@ class ReinicioDemoTest {
 
         assertThat(ReinicioDemo.tieneEmpresasReales(dataSource)).isTrue();
     }
+
+    @Test
+    void lasEmpresasCreadasDespuesDeLaDemoNoImpidenElReinicio() {
+        // La plataforma y las empresas que crean los visitantes tienen un id mayor que la demo.
+        assertThat(ReinicioDemo.hayEmpresasReales(1L, 2L)).isFalse();
+        assertThat(ReinicioDemo.hayEmpresasReales(1L, null)).isFalse();
+        assertThat(ReinicioDemo.hayEmpresasReales(null, null)).isFalse();
+    }
+
+    @Test
+    void unaEmpresaAnteriorALaDemoOSinDemoEsReal() {
+        // Si alguien arrancó la demo sobre una base real, sus empresas son anteriores a la demo.
+        assertThat(ReinicioDemo.hayEmpresasReales(10L, 3L)).isTrue();
+        assertThat(ReinicioDemo.hayEmpresasReales(null, 3L)).isTrue();
+    }
 }

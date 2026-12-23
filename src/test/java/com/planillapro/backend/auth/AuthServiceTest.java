@@ -15,6 +15,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import com.planillapro.backend.auth.dto.LoginRequestDTO;
 import com.planillapro.backend.security.jwt.JwtService;
 import com.planillapro.backend.shared.exception.UnauthorizedException;
+import com.planillapro.backend.empresa.Empresa;
 import com.planillapro.backend.usuario.Usuario;
 import com.planillapro.backend.usuario.UsuarioRepository;
 
@@ -55,6 +56,20 @@ class AuthServiceTest {
     @Test
     void usuarioInactivoNoRevelaSuEstado() {
         when(usuarioRepository.findByEmail("ana@x.com")).thenReturn(Optional.of(usuario("INACTIVO")));
+        when(passwordEncoder.matches("clave", "hash")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.login(request("ana@x.com")))
+                .isInstanceOf(UnauthorizedException.class)
+                .hasMessage("Credenciales incorrectas");
+    }
+
+    @Test
+    void empresaSuspendidaNoPuedeIngresar() {
+        Usuario usuario = usuario("ACTIVO");
+        Empresa empresa = new Empresa();
+        empresa.setEstado("SUSPENDIDA");
+        usuario.setEmpresa(empresa);
+        when(usuarioRepository.findByEmail("ana@x.com")).thenReturn(Optional.of(usuario));
         when(passwordEncoder.matches("clave", "hash")).thenReturn(true);
 
         assertThatThrownBy(() -> authService.login(request("ana@x.com")))

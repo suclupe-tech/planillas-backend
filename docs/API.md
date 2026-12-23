@@ -41,6 +41,43 @@ Ejemplo de login:
 
 ---
 
+## Plataforma (empresas clientes)
+
+Solo SUPER_ADMIN. La empresa del propio operador no aparece en la lista.
+
+```http
+GET   /api/plataforma/empresas
+POST  /api/plataforma/empresas
+PATCH /api/plataforma/empresas/{id}/estado
+```
+
+`GET` devuelve `{ "empresas": [...], "maxEmpresas": 11 }` (`maxEmpresas` es `null` si no hay tope). Cada empresa trae RUC, razón social, régimen, estado, trabajadores activos, usuarios, email del primer administrador y `protegida`.
+
+`POST` crea la empresa y su primer administrador (rol ADMIN_EMPRESA) en una sola operación:
+
+```json
+{
+  "ruc": "20555666777",
+  "razonSocial": "TEXTILES DEL SUR S.A.C.",
+  "nombreComercial": "Textiles del Sur",
+  "regimenLaboral": "PEQUENA_EMPRESA",
+  "adminNombres": "Carla",
+  "adminApellidos": "Ruiz",
+  "adminEmail": "admin@textiles.pe",
+  "adminPassword": "minimo-10-caracteres"
+}
+```
+
+`PATCH` recibe `{ "estado": "SUSPENDIDA" }` o `{ "estado": "ACTIVA" }`. Con la empresa suspendida, sus usuarios no pueden iniciar sesión y las sesiones abiertas reciben 403. Los datos no se borran. No se puede suspender la empresa del operador ni una empresa protegida.
+
+| Propiedad | Default | Uso |
+|---|---|---|
+| `app.plataforma.max-empresas` (`PLATAFORMA_MAX_EMPRESAS`) | `0` (sin tope) | Máximo de empresas clientes |
+| `app.plataforma.rucs-protegidos` | vacío | RUCs que no se pueden suspender |
+| `app.plataforma.permitir-crear-super-admin` | `true` | `false` impide crear SUPER_ADMIN por la API |
+
+---
+
 ## Empresas
 
 ```http
@@ -455,7 +492,7 @@ Devuelve:
 
 ### SUPER_ADMIN
 
-Tiene acceso completo.
+Es el operador del SaaS. Tiene acceso completo y es el único que usa el panel de empresas clientes (`/api/plataforma/**`).
 
 ### ADMIN_EMPRESA
 

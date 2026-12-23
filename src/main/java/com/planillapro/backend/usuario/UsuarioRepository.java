@@ -12,4 +12,8 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     boolean existsByEmail(String email);
 
     List<Usuario> findByEmpresaId(Long empresaId);
+
+    long countByEmpresaId(Long empresaId);
+
+    Optional<Usuario> findFirstByEmpresaIdAndRolNombreOrderByIdAsc(Long empresaId, String rolNombre);
 }

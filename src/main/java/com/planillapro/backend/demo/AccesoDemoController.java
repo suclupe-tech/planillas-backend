@@ -20,13 +20,16 @@ public class AccesoDemoController {
 
     private final EstadoDemo estado;
     private final String email;
+    private final String emailPlataforma;
     private final String password;
 
     public AccesoDemoController(EstadoDemo estado,
                                 @Value("${app.demo.email:demo@planillapro.pe}") String email,
+                                @Value("${app.demo.email-plataforma:plataforma@planillapro.pe}") String emailPlataforma,
                                 @Value("${app.demo.password:}") String password) {
         this.estado = estado;
         this.email = email;
+        this.emailPlataforma = emailPlataforma;
         this.password = password;
     }
 
@@ -37,9 +40,10 @@ public class AccesoDemoController {
                     .header(HttpHeaders.RETRY_AFTER, "3")
                     .build();
         }
-        return ResponseEntity.ok(new AccesoDemo(email, password));
+        return ResponseEntity.ok(new AccesoDemo(email, password, emailPlataforma));
     }
 
-    public record AccesoDemo(String email, String password) {
+    /** emailPlataforma: el operador del SaaS (SUPER_ADMIN), con la misma contraseña. */
+    public record AccesoDemo(String email, String password, String emailPlataforma) {
     }
 }

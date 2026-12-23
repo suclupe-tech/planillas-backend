@@ -4,7 +4,7 @@ Sistema web de planillas para empresas peruanas: calcula sueldos, aportes, grati
 
 Este repositorio es el **backend** (Spring Boot). El frontend (Angular) está en [planillapro-frontend](https://github.com/suclupe-tech/planillapro-frontend).
 
-**Demo en vivo:** https://planillapro.onrender.com — usa solo datos ficticios. En la pantalla de login pulsa **Entrar con la cuenta demo**; no necesitas pedir acceso. Si nadie la usó en los últimos 15 minutos, la primera carga tarda cerca de un minuto (plan gratuito de Render) y los datos vuelven a su estado inicial.
+**Demo en vivo:** https://planillapro.onrender.com — usa solo datos ficticios. En la pantalla de login elige **Como empresa** (gestiona la planilla de una empresa ficticia) o **Como operador** (el dueño del SaaS: da de alta y suspende empresas clientes); no necesitas pedir acceso. Si nadie la usó en los últimos 15 minutos, la primera carga tarda cerca de un minuto (plan gratuito de Render) y los datos vuelven a su estado inicial.
 
 > El plan gratuito de Render apaga el servidor tras 15 minutos sin uso: la primera carga puede tardar cerca de un minuto.
 
@@ -64,11 +64,12 @@ Para tener datos de ejemplo, arranca con el perfil `demo` en una base vacía:
 SPRING_PROFILES_ACTIVE=demo DEMO_PASSWORD=una-clave-de-10-o-mas ./mvnw spring-boot:run
 ```
 
-Ese perfil crea una empresa ficticia con 6 trabajadores y planillas de setiembre a diciembre, más una CTS y una gratificación. El usuario es `demo@planillapro.pe`.
+Ese perfil crea una empresa ficticia con 6 trabajadores y planillas de setiembre a diciembre, más una CTS y una gratificación. El usuario es `demo@planillapro.pe`. También crea el operador del SaaS, `plataforma@planillapro.pe` (SUPER_ADMIN, misma contraseña), que entra al panel de empresas clientes.
 
 Con ese perfil:
 - `GET /api/demo/acceso` devuelve el usuario y la contraseña para que la pantalla de login los muestre. Sin el perfil, esa ruta no existe (404).
-- La base se vacía y se vuelve a cargar en cada arranque, salvo que tenga empresas que no sean la demo. `DEMO_REINICIAR=false` lo apaga.
+- La base se vacía y se vuelve a cargar en cada arranque, salvo que tenga empresas creadas antes que la demo (una base real). Las empresas que crean los visitantes desde el panel se borran con el reinicio. `DEMO_REINICIAR=false` lo apaga.
+- Como la demo es pública: hasta 11 empresas clientes, la empresa de la demo no se puede suspender, nadie crea otros SUPER_ADMIN y los parámetros legales no se modifican.
 
 | Variable | Obligatoria | Default |
 |---|---|---|

@@ -1,0 +1,153 @@
+package com.planillapro.backend.plataforma;
+
+import com.planillapro.backend.empresa.Empresa;
+import com.planillapro.backend.empresa.EmpresaRepository;
+import com.planillapro.backend.plataforma.dto.AltaEmpresaRequestDTO;
+import com.planillapro.backend.plataforma.dto.ResumenPlataformaDTO;
+import com.planillapro.backend.rol.Rol;
+import com.planillapro.backend.rol.RolRepository;
+import com.planillapro.backend.security.AuthenticatedUserService;
+import com.planillapro.backend.shared.exception.BusinessException;
+import com.planillapro.backend.trabajador.TrabajadorRepository;
+import com.planillapro.backend.usuario.Usuario;
+import com.planillapro.backend.usuario.UsuarioRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class PlataformaServiceTest {
+
+    private static final String RUC_PROTEGIDO = "20999888777";
+
+    @Mock private EmpresaRepository empresaRepository;
+    @Mock private UsuarioRepository usuarioRepository;
+    @Mock private TrabajadorRepository trabajadorRepository;
+    @Mock private RolRepository rolRepository;
+    @Mock private PasswordEncoder passwordEncoder;
+    @Mock private AuthenticatedUserService authenticatedUserService;
+
+    private PlataformaService servicio(int maxEmpresas) {
+        when(authenticatedUserService.obtenerEmpresaIdActual()).thenReturn(99L);
+        when(empresaRepository.save(any())).thenAnswer(i -> {
+            Empresa e = i.getArgument(0);
+            if (e.getId() == null) {
+                e.setId(5L);
+            }
+            return e;
+        });
+        return new PlataformaService(empresaRepository, usuarioRepository, trabajadorRepository, rolRepository,
+                passwordEncoder, authenticatedUserService, maxEmpresas, List.of(RUC_PROTEGIDO));
+    }
+
+    @Test
+    void listarExcluyeLaEmpresaDeLaPlataformaYMarcaLasProtegidas() {
+        PlataformaService servicio = servicio(0);
+        when(empresaRepository.findAll()).thenReturn(List.of(
+                empresa(1L, RUC_PROTEGIDO), empresa(99L, "20999888700"), empresa(2L, "20111111111")));
+        when(trabajadorRepository.countByEmpresaIdAndEstado(1L, "ACTIVO")).thenReturn(6L);
+
+        ResumenPlataformaDTO resumen = servicio.listar();
+
+        assertThat(resumen.maxEmpresas()).isNull();
+        assertThat(resumen.empresas()).extracting("id").containsExactly(2L, 1L);
+        assertThat(resumen.empresas().get(1).protegida()).isTrue();
+        assertThat(resumen.empresas().get(1).trabajadoresActivos()).isEqualTo(6L);
+    }
+
+    @Test
+    void crearGuardaLaEmpresaYSuAdministrador() {
+        PlataformaService servicio = servicio(0);
+        when(rolRepository.findByNombre("ADMIN_EMPRESA")).thenReturn(Optional.of(rol("ADMIN_EMPRESA")));
+        when(passwordEncoder.encode("ClaveInicial1")).thenReturn("hash");
+
+        assertThat(servicio.crear(alta()).razonSocial()).isEqualTo("NUEVA EMPRESA S.A.C.");
+
+        ArgumentCaptor<Usuario> admin = ArgumentCaptor.forClass(Usuario.class);
+        verify(usuarioRepository).save(admin.capture());
+        assertThat(admin.getValue().getRol().getNombre()).isEqualTo("ADMIN_EMPRESA");
+        assertThat(admin.getValue().getPassword()).isEqualTo("hash");
+        assertThat(admin.getValue().getEmpresa().getId()).isEqualTo(5L);
+        assertThat(admin.getValue().getEstado()).isEqualTo("ACTIVO");
+    }
+
+    @Test
+    void crearRespetaElTopeDeEmpresas() {
+        PlataformaService servicio = servicio(2);
+        when(empresaRepository.count()).thenReturn(3L); // la plataforma + 2 clientes
+
+        assertThatThrownBy(() -> servicio.crear(alta()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("hasta 2 empresas");
+        verify(empresaRepository, never()).save(any());
+    }
+
+    @Test
+    void crearRechazaUnEmailDeAdministradorRepetidoSinGuardarLaEmpresa() {
+        PlataformaService servicio = servicio(0);
+        when(usuarioRepository.existsByEmail("admin@nueva.pe")).thenReturn(true);
+
+        assertThatThrownBy(() -> servicio.crear(alta()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("admin@nueva.pe");
+        verify(empresaRepository, never()).save(any());
+    }
+
+    @Test
+    void noSuspendeLaPlataformaNiUnaEmpresaProtegida() {
+        PlataformaService servicio = servicio(0);
+        when(empresaRepository.findById(99L)).thenReturn(Optional.of(empresa(99L, "20999888700")));
+        when(empresaRepository.findById(1L)).thenReturn(Optional.of(empresa(1L, RUC_PROTEGIDO)));
+
+        assertThatThrownBy(() -> servicio.cambiarEstado(99L, "SUSPENDIDA")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> servicio.cambiarEstado(1L, "SUSPENDIDA"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("protegida");
+        verify(empresaRepository, never()).save(any());
+    }
+
+    @Test
+    void suspendeYReactivaUnaEmpresaCliente() {
+        PlataformaService servicio = servicio(0);
+        when(empresaRepository.findById(2L)).thenReturn(Optional.of(empresa(2L, "20111111111")));
+
+        assertThat(servicio.cambiarEstado(2L, "SUSPENDIDA").estado()).isEqualTo("SUSPENDIDA");
+        assertThat(servicio.cambiarEstado(2L, "ACTIVA").estado()).isEqualTo("ACTIVA");
+    }
+
+    private AltaEmpresaRequestDTO alta() {
+        return new AltaEmpresaRequestDTO("20555555555", "NUEVA EMPRESA S.A.C.", "", "GENERAL",
+                "Rosa", "Pérez", "admin@nueva.pe", "ClaveInicial1");
+    }
+
+    private Empresa empresa(Long id, String ruc) {
+        Empresa e = new Empresa();
+        e.setId(id);
+        e.setRuc(ruc);
+        e.setRazonSocial("EMPRESA " + id);
+        e.setEstado("ACTIVA");
+        return e;
+    }
+
+    private Rol rol(String nombre) {
+        Rol r = new Rol();
+        r.setNombre(nombre);
+        return r;
+    }
+}

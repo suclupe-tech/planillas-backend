@@ -11,9 +11,9 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -45,8 +45,17 @@ class UsuarioServiceTest {
     @Mock
     private AuthenticatedUserService authenticatedUserService;
 
-    @InjectMocks
     private UsuarioService usuarioService;
+
+    @BeforeEach
+    void crearServicio() {
+        usuarioService = servicio(true);
+    }
+
+    private UsuarioService servicio(boolean permitirCrearSuperAdmin) {
+        return new UsuarioService(usuarioRepository, empresaRepository, rolRepository, passwordEncoder,
+                authenticatedUserService, permitirCrearSuperAdmin);
+    }
 
     @Test
     void adminEmpresaNoPuedeCrearUsuarioEnOtraEmpresa() {
@@ -79,6 +88,17 @@ class UsuarioServiceTest {
         when(usuarioRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         assertThat(usuarioService.crear(request(1L, 1L)).getRolNombre()).isEqualTo("SUPER_ADMIN");
+    }
+
+    @Test
+    void enLaDemoNiElSuperAdminCreaOtroSuperAdmin() {
+        when(empresaRepository.findById(1L)).thenReturn(Optional.of(empresa(1L)));
+        when(rolRepository.findById(1L)).thenReturn(Optional.of(rol(1L, "SUPER_ADMIN")));
+
+        assertThatThrownBy(() -> servicio(false).crear(request(1L, 1L)))
+                .isInstanceOf(AccessDeniedAppException.class);
+
+        verify(usuarioRepository, never()).save(any());
     }
 
     @Test
