@@ -68,7 +68,8 @@ Ese perfil crea una empresa ficticia con 6 trabajadores y planillas de setiembre
 
 Con ese perfil:
 - `GET /api/demo/acceso` devuelve el usuario y la contraseña para que la pantalla de login los muestre. Sin el perfil, esa ruta no existe (404).
-- La base se vacía y se vuelve a cargar en cada arranque, salvo que tenga empresas creadas antes que la demo (una base real). Las empresas que crean los visitantes desde el panel se borran con el reinicio. `DEMO_REINICIAR=false` lo apaga.
+- Los datos de las empresas se borran y se vuelven a cargar en cada arranque, salvo que la base tenga empresas creadas antes que la demo (una base real). Las empresas que crean los visitantes desde el panel se borran con el reinicio. `DEMO_REINICIAR=false` lo apaga.
+- El borrado y la carga van en una sola transacción, sin vaciar el esquema. Durante un despliegue, la versión anterior sigue atendiendo con los datos viejos hasta que la nueva termina; antes, ese minuto el login respondía 401.
 - Como la demo es pública: hasta 11 empresas clientes, la empresa de la demo no se puede suspender, nadie crea otros SUPER_ADMIN y los parámetros legales no se modifican.
 
 | Variable | Obligatoria | Default |
