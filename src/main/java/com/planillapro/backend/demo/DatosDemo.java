@@ -33,6 +33,8 @@ import com.planillapro.backend.trabajador.Trabajador;
 import com.planillapro.backend.trabajador.TrabajadorRepository;
 import com.planillapro.backend.usuario.Usuario;
 import com.planillapro.backend.usuario.UsuarioRepository;
+import com.planillapro.backend.vacacion.AcumulacionVacaciones;
+import com.planillapro.backend.vacacion.AcumulacionVacacionesRepository;
 import com.planillapro.backend.vacacion.Vacacion;
 import com.planillapro.backend.vacacion.VacacionRepository;
 
@@ -56,6 +58,7 @@ public class DatosDemo implements ApplicationRunner {
     private final TrabajadorRepository trabajadores;
     private final PeriodoPlanillaRepository periodos;
     private final VacacionRepository vacaciones;
+    private final AcumulacionVacacionesRepository acumulaciones;
     private final AsistenciaRepository asistencias;
     private final ConceptoPlanillaRepository conceptos;
     private final DetallePlanillaService planillas;
@@ -65,7 +68,8 @@ public class DatosDemo implements ApplicationRunner {
 
     public DatosDemo(EmpresaRepository empresas, UsuarioRepository usuarios, RolRepository roles,
                      TrabajadorRepository trabajadores, PeriodoPlanillaRepository periodos,
-                     VacacionRepository vacaciones, AsistenciaRepository asistencias,
+                     VacacionRepository vacaciones, AcumulacionVacacionesRepository acumulaciones,
+                     AsistenciaRepository asistencias,
                      ConceptoPlanillaRepository conceptos, DetallePlanillaService planillas,
                      PasswordEncoder passwordEncoder,
                      @Value("${app.demo.email:demo@planillapro.pe}") String email,
@@ -76,6 +80,7 @@ public class DatosDemo implements ApplicationRunner {
         this.trabajadores = trabajadores;
         this.periodos = periodos;
         this.vacaciones = vacaciones;
+        this.acumulaciones = acumulaciones;
         this.asistencias = asistencias;
         this.conceptos = conceptos;
         this.planillas = planillas;
@@ -137,6 +142,8 @@ public class DatosDemo implements ApplicationRunner {
                 "1500", LocalDate.of(2024, 2, 1), "AFP", "HABITAT", "FLUJO", true);
         Trabajador ana = trabajador(empresa, "90000005", "Flores Vega", "Ana", "F", "Asistente administrativa",
                 "Administración", "2200", LocalDate.of(2026, 9, 16), "ONP", null, null, false);
+        Trabajador diego = trabajador(empresa, "90000006", "Ramírez Soto", "Diego", "M", "Cajero", "Ventas",
+                "1700", LocalDate.of(2024, 12, 1), "ONP", null, null, false);
 
         // Datos para el T-Registro (Tablas 9 y 30 de SUNAT).
         datosSunat(lucia, "EMPLEADO", "361002", "13", "DEMO00000001");   // Supervisor de ventas · universitaria completa
@@ -144,6 +151,7 @@ public class DatosDemo implements ApplicationRunner {
         datosSunat(sofia, "EMPLEADO", "251003", "15", "DEMO00000003");   // Contador · titulado
         datosSunat(jorge, "OBRERO", "421001", "07", "DEMO00000004");     // Almacenero · secundaria completa
         datosSunat(ana, "EMPLEADO", "462001", "09", null);               // Auxiliar de oficina · técnica completa
+        datosSunat(diego, "EMPLEADO", "575001", "07", null);             // Dependiente de tienda · secundaria completa
 
         // Cumpleaños relativos al día del arranque (hora de Perú), para que la campana siempre muestre algo:
         // Ana cumple hoy y Marco en 3 días. Edades múltiplos de 4 para que un 29 de febrero también funcione.
@@ -180,6 +188,18 @@ public class DatosDemo implements ApplicationRunner {
         vacacion(empresa, jorge, "2025-07-21", "2025-08-04");
         vacacion(empresa, jorge, "2025-12-22", "2026-01-05");
         vacacion(empresa, jorge, "2026-08-03", "2026-08-17");
+
+        // Diego gozó 10 días de su primer año y firmó un acuerdo para acumular el resto con el siguiente
+        // (DL 713, art. 18). Sin el acuerdo, sus 20 días vencerían el 30/11/2026 y la planilla de diciembre
+        // pagaría la indemnización vacacional; con él, el plazo pasa al 30/11/2027.
+        vacacion(empresa, diego, "2026-03-02", "2026-03-11");
+        AcumulacionVacaciones acuerdo = new AcumulacionVacaciones();
+        acuerdo.setEmpresaId(empresa.getId());
+        acuerdo.setTrabajadorId(diego.getId());
+        acuerdo.setAnioServicio(1);
+        acuerdo.setFechaAcuerdo(LocalDate.of(2026, 6, 15));
+        acuerdo.setObservacion("Acuerdo escrito firmado por ambas partes");
+        acumulaciones.save(acuerdo);
 
         horasExtra(empresa, jorge, "2026-11-04", "2");
         horasExtra(empresa, jorge, "2026-11-11", "3");
