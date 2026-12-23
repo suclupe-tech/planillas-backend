@@ -19,6 +19,9 @@ public class LoginResponseDTO {
     private String apellidos;
     private String email;
 
+    /** true: la contraseña la asignó otra persona y debe cambiarla antes de continuar. */
+    private boolean debeCambiarPassword;
+
     private String token;
     private  String tipoToken;
 

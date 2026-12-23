@@ -1,6 +1,10 @@
 package com.planillapro.backend.auth;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
@@ -75,6 +79,32 @@ class AuthServiceTest {
         assertThatThrownBy(() -> authService.login(request("ana@x.com")))
                 .isInstanceOf(UnauthorizedException.class)
                 .hasMessage("Credenciales incorrectas");
+    }
+
+    @Test
+    void emailInexistenteTambienCalculaBcryptParaNoRevelarloPorTiempo() {
+        when(usuarioRepository.findByEmail("nadie@x.com")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> authService.login(request("nadie@x.com"))).isInstanceOf(UnauthorizedException.class);
+        verify(passwordEncoder).matches(eq("clave"), any());
+    }
+
+    @Test
+    void elEmailSeBuscaNormalizado() {
+        when(usuarioRepository.findByEmail("ana@x.com")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> authService.login(request("  ANA@X.com "))).isInstanceOf(UnauthorizedException.class);
+        verify(usuarioRepository).findByEmail("ana@x.com");
+    }
+
+    @Test
+    void unaContrasenaDeMasDe72BytesEsIncorrectaSinLlegarABcrypt() {
+        LoginRequestDTO larga = request("ana@x.com");
+        larga.setPassword("ñ".repeat(40));
+
+        assertThatThrownBy(() -> authService.login(larga))
+                .isInstanceOf(UnauthorizedException.class).hasMessage("Credenciales incorrectas");
+        verify(passwordEncoder, never()).matches(eq("ñ".repeat(40)), any());
     }
 
     private LoginRequestDTO request(String email) {

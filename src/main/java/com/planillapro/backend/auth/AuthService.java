@@ -1,10 +1,14 @@
 package com.planillapro.backend.auth;
 
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import com.planillapro.backend.auth.dto.LoginRequestDTO;
 import com.planillapro.backend.auth.dto.LoginResponseDTO;
+import com.planillapro.backend.cuenta.PoliticaPassword;
 import com.planillapro.backend.security.jwt.JwtService;
 import com.planillapro.backend.shared.exception.UnauthorizedException;
 import com.planillapro.backend.usuario.Usuario;
@@ -15,9 +19,12 @@ public class AuthService {
 
     private static final String CREDENCIALES_INVALIDAS = "Credenciales incorrectas";
 
+
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    /** Hash de un texto aleatorio que nadie conoce; solo sirve para igualar tiempos de respuesta. */
+    private final String hashFalso;
 
     public AuthService(
             UsuarioRepository usuarioRepository,
@@ -27,16 +34,25 @@ public class AuthService {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.hashFalso = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
     public LoginResponseDTO login(LoginRequestDTO request) {
-        Usuario usuario = usuarioRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new UnauthorizedException(CREDENCIALES_INVALIDAS));
+        // BCrypt lanza una excepción con más de 72 bytes: se responde igual que una clave incorrecta.
+        if (request.getPassword().getBytes(StandardCharsets.UTF_8).length > PoliticaPassword.MAXIMO_BYTES) {
+            throw new UnauthorizedException(CREDENCIALES_INVALIDAS);
+        }
+        Usuario usuario = usuarioRepository.findByEmail(Usuario.normalizarEmail(request.getEmail())).orElse(null);
 
+        // Si el email no existe también se calcula un BCrypt: así el tiempo de respuesta no revela
+        // qué emails están registrados.
         boolean passwordValido = passwordEncoder.matches(
                 request.getPassword(),
-                usuario.getPassword()
+                usuario != null ? usuario.getPassword() : hashFalso
         );
+        if (usuario == null) {
+            throw new UnauthorizedException(CREDENCIALES_INVALIDAS);
+        }
 
         // Mismo mensaje para cualquier fallo: no revelar qué emails existen ni su estado
         // (tampoco si la empresa está suspendida).
@@ -61,6 +77,7 @@ public class AuthService {
         response.setApellidos(usuario.getApellidos());
         response.setEmail(usuario.getEmail());
 
+        response.setDebeCambiarPassword(usuario.isDebeCambiarPassword());
         response.setToken(token);
         response.setTipoToken("Bearer");
 

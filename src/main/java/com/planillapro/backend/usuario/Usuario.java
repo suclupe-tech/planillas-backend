@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 
 @Getter
 @Setter
@@ -47,9 +48,23 @@ public class Usuario {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    /** La contraseña la asignó otra persona: debe cambiarla antes de usar el sistema. */
+    @Column(name = "debe_cambiar_password", nullable = false)
+    private boolean debeCambiarPassword;
+
+    /** Último cambio de contraseña: los tokens emitidos antes ya no sirven. */
+    @Column(name = "password_cambiado_at")
+    private LocalDateTime passwordCambiadoAt;
+
+    /** Forma única del email (la base de datos exige minúsculas y sin espacios). */
+    public static String normalizarEmail(String email) {
+        return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
+    }
+
     @PrePersist
     public void prePersist() {
         this.createdAt = LocalDateTime.now();
+        this.email = normalizarEmail(this.email);
 
         if (this.estado == null || this.estado.isBlank()) {
             this.estado = "ACTIVO";
@@ -59,5 +74,6 @@ public class Usuario {
     @PreUpdate
     public void preUpdate() {
         this.updatedAt = LocalDateTime.now();
+        this.email = normalizarEmail(this.email);
     }
 }

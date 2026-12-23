@@ -34,6 +34,7 @@ public final class CategoriaAuditoria {
         ACCIONES.put("DESACTIVAR_USUARIO", new Info(ACCESOS, "Desactivó un usuario"));
         ACCIONES.put("ACTIVAR_USUARIO", new Info(ACCESOS, "Reactivó un usuario"));
         ACCIONES.put("RESTABLECER_PASSWORD", new Info(ACCESOS, "Cambió una contraseña"));
+        ACCIONES.put("CAMBIAR_MI_PASSWORD", new Info(ACCESOS, "Cambió su propia contraseña"));
     }
 
     private CategoriaAuditoria() {

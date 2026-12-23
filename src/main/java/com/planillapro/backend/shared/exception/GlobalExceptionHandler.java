@@ -3,7 +3,16 @@ package com.planillapro.backend.shared.exception;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -91,6 +100,61 @@ public class GlobalExceptionHandler {
                 exception.getMessage(),
                 request.getRequestURI()
         );
+    }
+
+    // ----- Solicitudes mal formadas: 4xx con un mensaje claro, nunca 500 ni detalles internos -----
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ApiErrorResponse handleCuerpoInvalido(HttpMessageNotReadableException exception, HttpServletRequest request) {
+        return error(HttpStatus.BAD_REQUEST, "Los datos enviados no tienen un formato válido", request);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ApiErrorResponse handleTipoInvalido(MethodArgumentTypeMismatchException exception, HttpServletRequest request) {
+        return error(HttpStatus.BAD_REQUEST, "El valor de '" + exception.getName() + "' no es válido", request);
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ApiErrorResponse handleParametroFaltante(MissingServletRequestParameterException exception, HttpServletRequest request) {
+        return error(HttpStatus.BAD_REQUEST, "Falta el parámetro '" + exception.getParameterName() + "'", request);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ApiErrorResponse handleRestriccion(ConstraintViolationException exception, HttpServletRequest request) {
+        String mensaje = exception.getConstraintViolations().stream()
+                .map(ConstraintViolation::getMessage)
+                .collect(Collectors.joining(", "));
+        return error(HttpStatus.BAD_REQUEST, mensaje, request);
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    @ResponseStatus(HttpStatus.METHOD_NOT_ALLOWED)
+    public ApiErrorResponse handleMetodo(HttpRequestMethodNotSupportedException exception, HttpServletRequest request) {
+        return error(HttpStatus.METHOD_NOT_ALLOWED, "Método no permitido", request);
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    @ResponseStatus(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+    public ApiErrorResponse handleTipoContenido(HttpMediaTypeNotSupportedException exception, HttpServletRequest request) {
+        return error(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Envía los datos como JSON", request);
+    }
+
+    /** La base de datos rechazó el dato (duplicado o restricción): no se expone el detalle SQL. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ApiErrorResponse handleIntegridad(DataIntegrityViolationException exception, HttpServletRequest request) {
+        log.warn("Dato rechazado por la base de datos en {}: {}", request.getRequestURI(),
+                exception.getMostSpecificCause().getMessage());
+        return error(HttpStatus.CONFLICT,
+                "No se pudo guardar: el dato ya existe o no cumple las reglas del sistema", request);
+    }
+
+    private static ApiErrorResponse error(HttpStatus status, String mensaje, HttpServletRequest request) {
+        return new ApiErrorResponse(status.value(), status.getReasonPhrase(), mensaje, request.getRequestURI());
     }
 
     @ExceptionHandler(RuntimeException.class)

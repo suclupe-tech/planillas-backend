@@ -85,6 +85,18 @@ class PlataformaServiceTest {
         assertThat(admin.getValue().getPassword()).isEqualTo("hash");
         assertThat(admin.getValue().getEmpresa().getId()).isEqualTo(5L);
         assertThat(admin.getValue().getEstado()).isEqualTo("ACTIVO");
+        assertThat(admin.getValue().isDebeCambiarPassword()).as("el operador conoce su clave inicial").isTrue();
+    }
+
+    @Test
+    void crearAplicaLaPoliticaDeContrasenaAntesDeGuardarNada() {
+        PlataformaService servicio = servicio(0);
+        AltaEmpresaRequestDTO debil = new AltaEmpresaRequestDTO("20555555555", "NUEVA EMPRESA S.A.C.", "", "GENERAL",
+                "Rosa", "Pérez", "admin@nueva.pe", "rosa-2026-abc");
+
+        assertThatThrownBy(() -> servicio.crear(debil)).hasMessageContaining("nombre");
+        verify(empresaRepository, never()).save(any());
+        verify(usuarioRepository, never()).save(any());
     }
 
     @Test
