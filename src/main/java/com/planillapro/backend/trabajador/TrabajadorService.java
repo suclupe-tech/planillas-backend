@@ -6,6 +6,9 @@ import com.planillapro.backend.empresa.EmpresaRepository;
 import com.planillapro.backend.ocupacion.OcupacionSunat;
 import com.planillapro.backend.ocupacion.OcupacionSunatRepository;
 import com.planillapro.backend.planilla.AuditoriaPlanillaService;
+import com.planillapro.backend.planilla.DetallePlanillaRepository;
+import com.planillapro.backend.trabajador.dto.PlanillaCerradaDTO;
+import java.util.Comparator;
 import com.planillapro.backend.security.AuthenticatedUserService;
 import com.planillapro.backend.shared.exception.ResourceNotFoundException;
 import com.planillapro.backend.shared.exception.AccessDeniedAppException;
@@ -25,6 +28,7 @@ public class TrabajadorService {
     private final AuthenticatedUserService authenticatedUserService;
     private final OcupacionSunatRepository ocupacionSunatRepository;
     private final AuditoriaPlanillaService auditoria;
+    private final DetallePlanillaRepository detallePlanillaRepository;
 
     /** Acción de auditoría cuando cambia algo que afecta el pago del trabajador. */
     public static final String ACCION_DATOS_PAGO = "CAMBIAR_DATOS_PAGO";
@@ -36,9 +40,11 @@ public class TrabajadorService {
             EmpresaRepository empresaRepository,
             AuthenticatedUserService authenticatedUserService,
             OcupacionSunatRepository ocupacionSunatRepository,
-            AuditoriaPlanillaService auditoria
+            AuditoriaPlanillaService auditoria,
+            DetallePlanillaRepository detallePlanillaRepository
     ) {
         this.auditoria = auditoria;
+        this.detallePlanillaRepository = detallePlanillaRepository;
         this.trabajadorRepository = trabajadorRepository;
         this.empresaRepository = empresaRepository;
         this.authenticatedUserService = authenticatedUserService;
@@ -177,13 +183,37 @@ public class TrabajadorService {
 
         Trabajador trabajadorActualizado = trabajadorRepository.save(trabajador);
 
-        String cambios = antes.cambiosHacia(DatosPago.de(trabajadorActualizado));
+        DatosPago despues = DatosPago.de(trabajadorActualizado);
+        String cambios = antes.cambiosHacia(despues);
+        if (antes.cambianLasFechas(despues)) {
+            int cerradas = detallePlanillaRepository.periodosCerradosDelTrabajador(id).size();
+            if (cerradas > 0) {
+                cambios += " (ya tenía " + cerradas + (cerradas == 1 ? " planilla cerrada" : " planillas cerradas")
+                        + ", que no se recalculan)";
+            }
+        }
         if (!cambios.isEmpty()) {
             auditoria.registrar(trabajadorActualizado.getEmpresa(), null, trabajadorActualizado, null,
                     ACCION_DATOS_PAGO, recortar(cambios));
         }
 
         return convertirAResponse(trabajadorActualizado);
+    }
+
+    /**
+     * Planillas cerradas del trabajador, de la más reciente a la más antigua. El formulario las usa para
+     * avisar que cambiar el ingreso o el cese no recalcula lo que ya se pagó.
+     */
+    public List<PlanillaCerradaDTO> planillasCerradas(Long id) {
+        Trabajador trabajador = trabajadorRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Trabajador no encontrado"));
+        validarAccesoEmpresa(trabajador.getEmpresa().getId());
+
+        return detallePlanillaRepository.periodosCerradosDelTrabajador(id).stream()
+                .sorted(Comparator.comparing(com.planillapro.backend.periodo.PeriodoPlanilla::getFechaFin,
+                        Comparator.nullsLast(Comparator.naturalOrder())).reversed())
+                .map(p -> new PlanillaCerradaDTO(p.getId(), p.getNombre(), p.getTipo(), p.getFechaFin()))
+                .toList();
     }
 
     /** La descripción de la auditoría admite 500 caracteres. */

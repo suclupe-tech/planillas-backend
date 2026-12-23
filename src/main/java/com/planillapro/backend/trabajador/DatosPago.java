@@ -58,6 +58,11 @@ record DatosPago(java.time.LocalDate fechaIngreso, java.time.LocalDate fechaCese
         return String.join("; ", cambios);
     }
 
+    /** Si cambia el ingreso o el cese (definen CTS, vacaciones y gratificaciones). */
+    boolean cambianLasFechas(DatosPago nuevo) {
+        return !Objects.equals(fechaIngreso, nuevo.fechaIngreso) || !Objects.equals(fechaCese, nuevo.fechaCese);
+    }
+
     /** Lo que ya reduce el pago desde el registro del trabajador (vacío si no aplica ninguna excepción). */
     String excepcionesIniciales() {
         return new DatosPago(fechaIngreso, fechaCese, sueldoBase, asignacionFamiliar, sistemaPension, afp, tipoComisionAfp, null, null)
