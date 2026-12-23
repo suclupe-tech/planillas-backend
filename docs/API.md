@@ -442,12 +442,30 @@ DESCARGAR_BOLETA_PDF
 DESCARGAR_REPORTE_PLANILLA_PDF
 DESCARGAR_REPORTE_PLANILLA_EXCEL
 CERRAR_PLANILLA
+CREAR_USUARIO, ACTUALIZAR_USUARIO, CAMBIAR_ROL_USUARIO
+DESACTIVAR_USUARIO, ACTIVAR_USUARIO, RESTABLECER_PASSWORD
 ```
 
-Endpoints:
+Categorías (para filtrar): `calculo` (generar y cerrar), `manual` (detalles), `descarga` y `accesos` (usuarios).
+
+Paginada y filtrada en la base de datos (la que usa la pantalla de Auditoría):
 
 ```http
-GET /api/auditoria-planilla/empresa-actual
+GET /api/auditoria-planilla/empresa-actual/pagina?pagina=0&tamano=40
+    &categoria=accesos&usuarioId=1&periodoId=3&q=pena&desde=2026-12-01&hasta=2026-12-31
+GET /api/auditoria-planilla/empresa-actual/opciones   # totales por categoría, usuarios y periodos con registros
+GET /api/auditoria-planilla/empresa-actual/csv?...    # mismos filtros, hasta 20 000 filas
+```
+
+- Todos los filtros son opcionales y combinables. `tamano` va de 1 a 100.
+- `q` busca sin tildes en la descripción, el trabajador (nombre o documento) y el usuario que hizo la acción.
+- Orden: del más reciente al más antiguo. Índice `(empresa_id, fecha_hora DESC, id DESC)` (V34).
+- El CSV usa `;`, lleva BOM para Excel y antepone `'` a celdas que empiezan con `= + - @` (evita fórmulas).
+
+Otros:
+
+```http
+GET /api/auditoria-planilla/empresa-actual          # solo los 200 más recientes
 GET /api/auditoria-planilla/periodo/{periodoId}
 GET /api/auditoria-planilla/accion/{accion}
 GET /api/auditoria-planilla/periodo/{periodoId}/accion/{accion}
