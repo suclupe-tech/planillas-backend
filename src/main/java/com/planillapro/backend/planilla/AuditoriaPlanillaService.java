@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.planillapro.backend.planilla.dto.FiltroAuditoria;
 import com.planillapro.backend.planilla.dto.OpcionesAuditoriaDTO;
 import com.planillapro.backend.planilla.dto.PaginaAuditoriaDTO;
+import com.planillapro.backend.shared.exception.AccessDeniedAppException;
 import com.planillapro.backend.shared.exception.BusinessException;
 
 @Service
@@ -62,65 +63,34 @@ public class AuditoriaPlanillaService {
         auditoriaPlanillaRepository.save(auditoria);
     }
 
-    public List<AuditoriaPlanillaResponseDTO> listarPorPeriodo(Long periodoPlanillaId) {
-        return auditoriaPlanillaRepository
-                .findByPeriodoPlanillaIdOrderByFechaHoraDesc(periodoPlanillaId)
-                .stream()
-                .map(this::convertirAResponse)
-                .toList();
-    }
-
-    public List<AuditoriaPlanillaResponseDTO> listarPorEmpresaActual() {
-        Long empresaIdActual = authenticatedUserService.obtenerEmpresaIdActual();
-
-        return auditoriaPlanillaRepository
-                .findTop200ByEmpresaIdOrderByFechaHoraDesc(empresaIdActual)
-                .stream()
-                .map(this::convertirAResponse)
-                .toList();
-    }
-
-    public List<AuditoriaPlanillaResponseDTO> listarPorAccion(String accion) {
-        Long empresaIdActual = authenticatedUserService.obtenerEmpresaIdActual();
-
-        return auditoriaPlanillaRepository
-                .findByEmpresaIdAndAccionOrderByFechaHoraDesc(empresaIdActual, accion)
-                .stream()
-                .map(this::convertirAResponse)
-                .toList();
-    }
-
-    public List<AuditoriaPlanillaResponseDTO> listarPorPeriodoYAccion(
-            Long periodoPlanillaId,
-            String accion
-    ) {
-        return auditoriaPlanillaRepository
-                .findByPeriodoPlanillaIdAndAccionOrderByFechaHoraDesc(periodoPlanillaId, accion)
-                .stream()
-                .map(this::convertirAResponse)
-                .toList();
-    }
-
-    public List<AuditoriaPlanillaResponseDTO> listarPorTrabajador(Long trabajadorId) {
-        return auditoriaPlanillaRepository
-                .findByTrabajadorIdOrderByFechaHoraDesc(trabajadorId)
-                .stream()
-                .map(this::convertirAResponse)
-                .toList();
-    }
-
-    public List<AuditoriaPlanillaResponseDTO> listarPorUsuario(Long usuarioId) {
-        return auditoriaPlanillaRepository
-                .findByUsuarioIdOrderByFechaHoraDesc(usuarioId)
-                .stream()
-                .map(this::convertirAResponse)
-                .toList();
-    }
-
     static final int TAMANO_MAXIMO = 100;
     static final int MAXIMO_CSV = 20_000;
     private static final Sort RECIENTES_PRIMERO = Sort.by(Sort.Order.desc("fechaHora"), Sort.Order.desc("id"));
     private static final DateTimeFormatter FECHA_CSV = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    /** Roles que ven la categoría "accesos" (usuarios, roles y contraseñas). RRHH y CONTADOR no. */
+    private static final java.util.Set<String> VEN_ACCESOS = java.util.Set.of("ADMIN_EMPRESA", "SUPER_ADMIN");
+
+    private boolean veAccesos() {
+        return VEN_ACCESOS.contains(authenticatedUserService.obtenerRolActual());
+    }
+
+    /**
+     * La consulta de la empresa del usuario. Si su rol no ve los accesos, pedirlos es un 403 y
+     * quedan fuera de todo lo demás (lista, totales y CSV).
+     */
+    private org.springframework.data.jpa.domain.Specification<AuditoriaPlanilla> consulta(FiltroAuditoria filtro) {
+        boolean ocultarAccesos = !veAccesos();
+        if (ocultarAccesos && CategoriaAuditoria.ACCESOS.equals(filtro.categoria())) {
+            throw new AccessDeniedAppException("Solo el administrador ve los cambios de usuarios y accesos");
+        }
+        var spec = AuditoriaEspecificaciones.de(authenticatedUserService.obtenerEmpresaIdActual(), filtro);
+        if (ocultarAccesos) {
+            List<String> accesos = CategoriaAuditoria.acciones(CategoriaAuditoria.ACCESOS);
+            spec = spec.and((root, query, cb) -> cb.not(root.get("accion").in(accesos)));
+        }
+        return spec;
+    }
 
     /** Una página de la auditoría de la empresa del usuario, filtrada en la base de datos. */
     @Transactional(readOnly = true)
@@ -129,8 +99,7 @@ public class AuditoriaPlanillaService {
             throw new BusinessException("La página debe ser 0 o más y el tamaño entre 1 y " + TAMANO_MAXIMO);
         }
         Page<AuditoriaPlanilla> resultado = auditoriaPlanillaRepository.findAll(
-                AuditoriaEspecificaciones.de(authenticatedUserService.obtenerEmpresaIdActual(), filtro),
-                PageRequest.of(pagina, tamano, RECIENTES_PRIMERO));
+                consulta(filtro), PageRequest.of(pagina, tamano, RECIENTES_PRIMERO));
         return new PaginaAuditoriaDTO(
                 resultado.getContent().stream().map(this::convertirAResponse).toList(),
                 pagina, tamano, resultado.getTotalElements(), resultado.hasNext());
@@ -140,20 +109,29 @@ public class AuditoriaPlanillaService {
     @Transactional(readOnly = true)
     public OpcionesAuditoriaDTO opciones() {
         Long empresaId = authenticatedUserService.obtenerEmpresaIdActual();
+        boolean accesos = veAccesos();
 
         Map<String, Long> porCategoria = new LinkedHashMap<>();
         for (String c : List.of(CategoriaAuditoria.CALCULO, CategoriaAuditoria.MANUAL,
                 CategoriaAuditoria.DESCARGA, CategoriaAuditoria.TRABAJADORES, CategoriaAuditoria.ACCESOS)) {
-            porCategoria.put(c, 0L);
+            if (accesos || !CategoriaAuditoria.ACCESOS.equals(c)) {
+                porCategoria.put(c, 0L);
+            }
         }
         long total = 0;
         for (Object[] fila : auditoriaPlanillaRepository.contarPorAccion(empresaId)) {
+            String categoria = CategoriaAuditoria.de((String) fila[0]);
+            if (!porCategoria.containsKey(categoria)) {
+                continue; // accesos, para quien no los ve
+            }
             long cantidad = (Long) fila[1];
-            porCategoria.merge(CategoriaAuditoria.de((String) fila[0]), cantidad, Long::sum);
+            porCategoria.merge(categoria, cantidad, Long::sum);
             total += cantidad;
         }
 
-        List<OpcionesAuditoriaDTO.Opcion> usuarios = auditoriaPlanillaRepository.usuariosConRegistros(empresaId)
+        // Quien no ve los accesos tampoco ve en el filtro a usuarios que solo aparecen ahí.
+        List<String> ocultas = accesos ? List.of("-") : CategoriaAuditoria.acciones(CategoriaAuditoria.ACCESOS);
+        List<OpcionesAuditoriaDTO.Opcion> usuarios = auditoriaPlanillaRepository.usuariosConRegistros(empresaId, ocultas)
                 .stream()
                 .map(u -> new OpcionesAuditoriaDTO.Opcion(u.getId(), u.getNombres() + " " + u.getApellidos()))
                 .sorted(Comparator.comparing(OpcionesAuditoriaDTO.Opcion::nombre))
@@ -172,8 +150,7 @@ public class AuditoriaPlanillaService {
     @Transactional(readOnly = true)
     public byte[] csv(FiltroAuditoria filtro) {
         Page<AuditoriaPlanilla> registros = auditoriaPlanillaRepository.findAll(
-                AuditoriaEspecificaciones.de(authenticatedUserService.obtenerEmpresaIdActual(), filtro),
-                PageRequest.of(0, MAXIMO_CSV, RECIENTES_PRIMERO));
+                consulta(filtro), PageRequest.of(0, MAXIMO_CSV, RECIENTES_PRIMERO));
 
         StringBuilder csv = new StringBuilder("\uFEFF");
         csv.append("Fecha y hora;Usuario;Email;Acción;Periodo;Trabajador;Documento;Descripción\r\n");
