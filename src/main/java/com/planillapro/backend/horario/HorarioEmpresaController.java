@@ -10,9 +10,11 @@ import org.springframework.web.bind.annotation.*;
 public class HorarioEmpresaController {
 
     private final HorarioEmpresaService service;
+    private final CambioHorarioService cambioHorario;
 
-    public HorarioEmpresaController(HorarioEmpresaService service) {
+    public HorarioEmpresaController(HorarioEmpresaService service, CambioHorarioService cambioHorario) {
         this.service = service;
+        this.cambioHorario = cambioHorario;
     }
 
     @GetMapping
@@ -23,6 +25,6 @@ public class HorarioEmpresaController {
     @PutMapping
     public HorarioEmpresaDTO guardar(@PathVariable Long empresaId,
                                      @Valid @RequestBody HorarioEmpresaDTO request) {
-        return service.guardar(empresaId, request);
+        return cambioHorario.guardar(empresaId, request);
     }
 }

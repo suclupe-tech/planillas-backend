@@ -171,6 +171,34 @@ public class AsistenciaService {
         return cambiadas;
     }
 
+    /**
+     * Después de cambiar el horario: un día libre a cambio que ahora cae en un día de descanso ya no
+     * compensa nada (ese día no se trabajaba igual). Se quita y el día trabajado vuelve a pagarse con
+     * la sobretasa del 100 %. Solo mira días libres desde {@code desde}: el horario no tiene fecha de
+     * vigencia, así que no se reescribe lo que ya pasó. No valida acceso: lo llama el cambio de horario.
+     *
+     * @return una línea por cada día libre quitado, para avisar a quien cambió el horario
+     */
+    @Transactional
+    public List<String> quitarDescansosQueCaenEnDescanso(Long empresaId, LocalDate desde) {
+        List<String> quitados = new java.util.ArrayList<>();
+        for (Asistencia a : asistenciaRepository
+                .findByEmpresaIdAndFechaDescansoSustitutorioGreaterThanEqualOrderByFechaDescansoSustitutorio(empresaId, desde)) {
+            LocalDate libre = a.getFechaDescansoSustitutorio();
+            if (horarioEmpresaService.diaDe(empresaId, libre).horasJornada().signum() > 0) {
+                continue;
+            }
+            String nombre = trabajadorRepository.findById(a.getTrabajadorId())
+                    .map(t -> t.getNombres() + " " + t.getApellidos())
+                    .orElse("Trabajador " + a.getTrabajadorId());
+            quitados.add(nombre + ": el " + ddmm(libre) + " ya no es día laborable; el " + ddmm(a.getFecha())
+                    + " trabajado vuelve a pagarse con sobretasa del 100 %");
+            a.setFechaDescansoSustitutorio(null);
+            asistenciaRepository.save(a);
+        }
+        return quitados;
+    }
+
     private static boolean distinto(BigDecimal antes, BigDecimal despues) {
         BigDecimal a = antes == null ? BigDecimal.ZERO : antes;
         BigDecimal b = despues == null ? BigDecimal.ZERO : despues;

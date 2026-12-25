@@ -31,4 +31,7 @@ public interface AsistenciaRepository extends JpaRepository<Asistencia, Long> {
     List<Asistencia> findByTrabajadorIdAndFechaDescansoSustitutorio(Long trabajadorId, LocalDate fecha);
 
     List<Asistencia> findByEmpresaIdAndFechaDescansoSustitutorio(Long empresaId, LocalDate fecha);
+
+    List<Asistencia> findByEmpresaIdAndFechaDescansoSustitutorioGreaterThanEqualOrderByFechaDescansoSustitutorio(
+            Long empresaId, LocalDate desde);
 }

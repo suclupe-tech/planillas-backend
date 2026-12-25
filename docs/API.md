@@ -160,6 +160,11 @@ lunes a sábado 8 h con 60 min de refrigerio y domingo de descanso.
 (el PUT exige los 7 días). La respuesta agrega `horasSemanales`, `personalizado`
 y `advertencia` cuando la suma pasa de 48 horas.
 
+Al guardar, si un día libre a cambio (`fechaDescansoSustitutorio`) **de hoy en adelante** cae en un día que
+el nuevo horario deja como descanso, se quita (ya no compensa nada) y el día trabajado vuelve a pagarse con
+la sobretasa del 100 %. La respuesta lo lista en `descansosQuitados`. Los días libres pasados no se tocan:
+el horario no tiene fecha de vigencia, así que se asume que el cambio vale desde hoy.
+
 Las horas extra de asistencia se calculan con este horario: horas trabajadas
 (salida − entrada − refrigerio del día) menos la jornada de ese día. Lo trabajado
 en un día de descanso no es hora extra: se guarda en `horasDescanso` y la planilla

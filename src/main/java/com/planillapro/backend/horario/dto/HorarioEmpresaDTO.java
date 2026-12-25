@@ -17,6 +17,15 @@ public record HorarioEmpresaDTO(
         List<@Valid DiaHorarioDTO> dias,
         BigDecimal horasSemanales,
         Boolean personalizado,
-        String advertencia
+        String advertencia,
+        /** Al guardar: días libres a cambio que cayeron en un día que ahora es de descanso y se quitaron. */
+        List<String> descansosQuitados
 ) {
+    public HorarioEmpresaDTO(List<DiaHorarioDTO> dias, BigDecimal horasSemanales, Boolean personalizado, String advertencia) {
+        this(dias, horasSemanales, personalizado, advertencia, List.of());
+    }
+
+    public HorarioEmpresaDTO conDescansosQuitados(List<String> quitados) {
+        return new HorarioEmpresaDTO(dias, horasSemanales, personalizado, advertencia, quitados);
+    }
 }
