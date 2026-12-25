@@ -93,7 +93,7 @@ class CuentaSeguridadIntegracionTest {
 
         mvc.perform(con(get("/api/roles"), tokenNuevo)).andExpect(status().isOk());
         // El token anterior (otro dispositivo, o robado) ya no sirve.
-        mvc.perform(con(get("/api/roles"), tokenViejo)).andExpect(status().isForbidden());
+        mvc.perform(con(get("/api/roles"), tokenViejo)).andExpect(status().isUnauthorized());
         // La contraseña asignada ya no entra; la nueva sí, y sin pedir otro cambio.
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content(cuerpo("email", "rocio.ramos@segura.pe", "password", CLAVE_INICIAL)))
@@ -113,7 +113,7 @@ class CuentaSeguridadIntegracionTest {
     void sinTokenNoSePuedeCambiar() throws Exception {
         mvc.perform(put("/api/cuenta/password").contentType(MediaType.APPLICATION_JSON)
                         .content(cuerpo("passwordActual", CLAVE_INICIAL, "passwordNueva", CLAVE_NUEVA)))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -218,7 +218,7 @@ class CuentaSeguridadIntegracionTest {
                         .contentType(MediaType.APPLICATION_JSON).content(cuerpo("password", "Temporal-Nueva-55")))
                 .andExpect(status().isOk());
 
-        mvc.perform(con(get("/api/roles"), tokenRocio)).andExpect(status().isForbidden());
+        mvc.perform(con(get("/api/roles"), tokenRocio)).andExpect(status().isUnauthorized());
         assertThat(login("rocio.ramos@segura.pe", "Temporal-Nueva-55").get("debeCambiarPassword").asBoolean()).isTrue();
     }
 

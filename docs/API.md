@@ -39,6 +39,16 @@ Ejemplo de login:
 }
 ```
 
+### Códigos de error de acceso
+
+Todos responden JSON con `status`, `error`, `message`, `path` y `timestamp`.
+
+| Código | Cuándo |
+|---|---|
+| `401` | No hay sesión válida: sin token, token vencido o inválido, emitido antes de un cambio de contraseña, usuario desactivado o empresa suspendida. Hay que volver a iniciar sesión. |
+| `403` | Hay sesión, pero el rol no puede usar esa ruta, o el dato es de otra empresa. También `DEBE_CAMBIAR_PASSWORD`. |
+| `404` | Con sesión válida, la ruta o el registro no existe. Sin sesión, una ruta inexistente responde 401 (no se revela qué rutas existen). |
+
 ---
 
 ## Mi cuenta
@@ -111,7 +121,7 @@ PATCH /api/plataforma/empresas/{id}/estado
 }
 ```
 
-`PATCH` recibe `{ "estado": "SUSPENDIDA" }` o `{ "estado": "ACTIVA" }`. Con la empresa suspendida, sus usuarios no pueden iniciar sesión y las sesiones abiertas reciben 403. Los datos no se borran. No se puede suspender la empresa del operador ni una empresa protegida.
+`PATCH` recibe `{ "estado": "SUSPENDIDA" }` o `{ "estado": "ACTIVA" }`. Con la empresa suspendida, sus usuarios no pueden iniciar sesión y las sesiones abiertas reciben 401. Los datos no se borran. No se puede suspender la empresa del operador ni una empresa protegida.
 
 | Propiedad | Default | Uso |
 |---|---|---|
@@ -250,7 +260,7 @@ Reglas:
 - Un ADMIN_EMPRESA asigna los roles ADMIN_EMPRESA, RRHH y CONTADOR. SUPER_ADMIN no.
 - Nadie se desactiva ni se cambia el rol a sí mismo.
 - Cada empresa conserva siempre al menos un ADMIN_EMPRESA activo.
-- Un usuario desactivado no puede ingresar y su sesión abierta deja de funcionar (403).
+- Un usuario desactivado no puede ingresar y su sesión abierta deja de funcionar (401).
 - Cada cambio queda en la auditoría de la empresa: CREAR_USUARIO, ACTUALIZAR_USUARIO, CAMBIAR_ROL_USUARIO,
   DESACTIVAR_USUARIO, ACTIVAR_USUARIO y RESTABLECER_PASSWORD (sin la contraseña, solo quién la cambió).
 - En la demo, las cuentas públicas (`app.usuarios.protegidos`) no se desactivan ni cambian de rol o contraseña,

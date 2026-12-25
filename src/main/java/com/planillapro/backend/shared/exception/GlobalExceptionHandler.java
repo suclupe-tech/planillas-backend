@@ -40,6 +40,14 @@ public class GlobalExceptionHandler {
         );
     }
 
+    /** Una ruta que no existe (con sesión válida): 404, no 403. */
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public ApiErrorResponse handleRutaInexistente(HttpServletRequest request) {
+        return new ApiErrorResponse(HttpStatus.NOT_FOUND.value(), "Not Found", "La ruta no existe",
+                request.getRequestURI());
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public ApiErrorResponse handleValidationException(

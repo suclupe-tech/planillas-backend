@@ -24,13 +24,16 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final RespuestasSeguridad respuestasSeguridad;
     private final List<String> allowedOrigins;
 
     public SecurityConfig(
             JwtAuthenticationFilter jwtAuthenticationFilter,
+            RespuestasSeguridad respuestasSeguridad,
             @Value("${app.cors.allowed-origins}") List<String> allowedOrigins
     ) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.respuestasSeguridad = respuestasSeguridad;
         this.allowedOrigins = allowedOrigins;
     }
 
@@ -42,7 +45,13 @@ public class SecurityConfig {
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
+                .exceptionHandling(e -> e
+                        .authenticationEntryPoint(respuestasSeguridad)
+                        .accessDeniedHandler(respuestasSeguridad)
+                )
                 .authorizeHttpRequests(auth -> auth
+                        // El reenvío interno a /error (p. ej. un 404) no es una petición nueva del usuario.
+                        .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/auth/login").permitAll()
                         .requestMatchers("/api/health").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/demo/acceso").permitAll()
