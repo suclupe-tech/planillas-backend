@@ -45,7 +45,8 @@ Este repositorio es el **backend** (Spring Boot). El frontend (Angular) está en
 - **Backend:** Java 21, Spring Boot 3, Spring Security con JWT, JPA/Hibernate, PostgreSQL y Flyway para las migraciones. OpenPDF para los PDF y Apache POI para Excel.
 - **Frontend:** Angular 20, responsive, con modo oscuro.
 - **Diseño:** cada tipo de planilla (mensual, gratificación, CTS, liquidación) es un generador que implementa la interfaz `GeneradorPlanilla`. Agregar un tipo nuevo no obliga a tocar los existentes (principio abierto/cerrado). Las reglas de cálculo viven en clases pequeñas y probadas por separado (`planilla/calculo`).
-- **Pruebas:** 131 tests con JUnit 5, Mockito y AssertJ. Un test de caracterización compara un año completo de planillas contra un resultado guardado, para refactorizar sin cambiar montos.
+- **Pruebas:** más de 330 tests en el backend (JUnit 5, Mockito, AssertJ y MockMvc contra PostgreSQL real) y pruebas del frontend con Karma. Un test de caracterización compara un año completo de planillas contra un resultado guardado, para refactorizar sin cambiar montos. Otro pide, con el administrador de una empresa, cada dato de otra empresa por todas las rutas con id y comprueba que todo se rechace.
+- **CI:** GitHub Actions corre las pruebas en cada PR; `main` está protegida y no acepta cambios con pruebas fallando.
 - **Despliegue:** Docker en Render, con la base en Neon (PostgreSQL). Ver [DESPLIEGUE.md](DESPLIEGUE.md).
 
 ## Correr en local
@@ -90,6 +91,23 @@ Tests:
 ```
 
 Los tests usan una base PostgreSQL real, configurada con las mismas variables.
+
+## Seguridad y límites conocidos
+
+Lo que hay:
+
+- Cada empresa solo ve sus datos: el backend valida la empresa en cada consulta, no solo en el menú.
+- Roles con permisos distintos (administrador, RRHH, contador y el operador del SaaS); la auditoría de usuarios y accesos solo la ve el administrador.
+- Contraseñas con BCrypt; cambiar la contraseña invalida las sesiones abiertas.
+- Respuestas claras: 401 sin sesión válida, 403 sin permiso, 404 si no existe.
+
+Lo que **no** resuelve todavía, a propósito o por alcance:
+
+- **Los límites de intentos viven en memoria.** El login se bloquea tras 10 fallos por cuenta o 30 por IP en 15 minutos, y el cambio de contraseña tras 5 fallos. Esos contadores se pierden con cada reinicio o despliegue y, con más de una instancia del backend, cada una cuenta por separado. Para varias instancias habría que llevarlos a Redis o a la base de datos.
+- **La IP del cliente sale de las cabeceras del proxy** (`CF-Connecting-IP` o `X-Forwarded-For`). Detrás de Render son confiables; si el backend se expusiera sin proxy, se podrían falsificar y el límite por IP se eludiría (el límite por cuenta seguiría funcionando).
+- **La auditoría no es a prueba de manipulación:** quien tenga acceso directo a la base de datos puede borrar registros.
+- **El horario de la empresa no tiene fecha de vigencia:** un cambio de horario vale desde hoy; si se edita una asistencia antigua, sus horas se recalculan con el horario actual.
+- **La demo se reinicia en cada arranque:** todo lo que un visitante cambie desaparece, a propósito.
 
 ## API
 
