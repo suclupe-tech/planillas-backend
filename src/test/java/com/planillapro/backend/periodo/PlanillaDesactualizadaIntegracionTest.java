@@ -21,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.planillapro.backend.asistencia.AsistenciaService;
 import com.planillapro.backend.asistencia.dto.AsistenciaRequestDTO;
+import com.planillapro.backend.concepto.ConceptoPlanillaService;
+import com.planillapro.backend.concepto.dto.ConceptoPlanillaRequestDTO;
 import com.planillapro.backend.empresa.Empresa;
 import com.planillapro.backend.empresa.EmpresaRepository;
 import com.planillapro.backend.horario.CambioHorarioService;
@@ -29,6 +31,7 @@ import com.planillapro.backend.horario.dto.DiaHorarioDTO;
 import com.planillapro.backend.horario.dto.FeriadoDTO;
 import com.planillapro.backend.horario.dto.HorarioEmpresaDTO;
 import com.planillapro.backend.planilla.DetallePlanillaService;
+import com.planillapro.backend.planilla.dto.DetallePlanillaRequestDTO;
 import com.planillapro.backend.rol.RolRepository;
 import com.planillapro.backend.security.AuthenticatedUserService;
 import com.planillapro.backend.shared.exception.BusinessException;
@@ -36,6 +39,8 @@ import com.planillapro.backend.trabajador.Trabajador;
 import com.planillapro.backend.trabajador.TrabajadorRepository;
 import com.planillapro.backend.usuario.Usuario;
 import com.planillapro.backend.usuario.UsuarioRepository;
+import com.planillapro.backend.vacacion.VacacionService;
+import com.planillapro.backend.vacacion.dto.AcumulacionRequestDTO;
 
 import jakarta.persistence.EntityManager;
 
@@ -54,6 +59,8 @@ class PlanillaDesactualizadaIntegracionTest {
     @Autowired private CambioHorarioService cambioHorario;
     @Autowired private FeriadoService feriados;
     @Autowired private DetallePlanillaService detalles;
+    @Autowired private ConceptoPlanillaService conceptos;
+    @Autowired private VacacionService vacaciones;
     @Autowired private PeriodoPlanillaService periodosService;
     @Autowired private PeriodoPlanillaRepository periodos;
     @Autowired private EmpresaRepository empresas;
@@ -214,5 +221,80 @@ class PlanillaDesactualizadaIntegracionTest {
 
         detalles.generarPlanillaPeriodo(grati.getId());
         assertThat(estado(grati)).containsExactly(0, null);
+    }
+
+    private PeriodoPlanilla periodo(String nombre, String tipo, LocalDate inicio, LocalDate fin) {
+        PeriodoPlanilla p = new PeriodoPlanilla();
+        p.setEmpresa(empresa);
+        p.setNombre(nombre);
+        p.setTipo(tipo);
+        p.setFechaInicio(inicio);
+        p.setFechaFin(fin);
+        return periodos.save(p);
+    }
+
+    /** Una planilla "ya calculada" sin pasar por el generador: basta con que tenga detalles. */
+    private void conDetalle(PeriodoPlanilla p, Long conceptoId) {
+        jdbc.update("INSERT INTO detalle_planilla (periodo_planilla_id, trabajador_id, concepto_planilla_id, tipo, monto)"
+                + " VALUES (?, ?, ?, 'INGRESO', 100)", p.getId(), trabajador.getId(), conceptoId);
+    }
+
+    private static ConceptoPlanillaRequestDTO bono(boolean remunerativo, String descripcion) {
+        ConceptoPlanillaRequestDTO r = new ConceptoPlanillaRequestDTO();
+        r.setNombre("Bono de prueba");
+        r.setTipo("INGRESO");
+        r.setEsRemunerativo(remunerativo);
+        r.setDescripcion(descripcion);
+        return r;
+    }
+
+    @Test
+    void cambiarComoSeCalculaUnConceptoMarcaLasPlanillasQueLoUsanOLoLeen() {
+        Long bonoId = conceptos.crear(empresa.getId(), bono(true, null)).getId();
+        DetallePlanillaRequestDTO d = new DetallePlanillaRequestDTO();
+        d.setPeriodoPlanillaId(noviembre.getId());
+        d.setTrabajadorId(trabajador.getId());
+        d.setConceptoPlanillaId(bonoId);
+        d.setMonto(new BigDecimal("300"));
+        detalles.crear(d);
+        detalles.generarPlanillaPeriodo(noviembre.getId());
+
+        // Diciembre lo lee (quinta del año); marzo de 2028 está a más de 12 meses; un concepto ajeno no cuenta.
+        PeriodoPlanilla diciembre = periodo("Mensual 2026-12", "MENSUAL", LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
+        PeriodoPlanilla lejana = periodo("Mensual 2028-03", "MENSUAL", LocalDate.of(2028, 3, 1), LocalDate.of(2028, 3, 31));
+        Long otroBono = conceptos.crear(empresa.getId(), bonoConNombre("Otro bono")).getId();
+        conDetalle(diciembre, otroBono);
+        conDetalle(lejana, otroBono);
+
+        conceptos.actualizar(bonoId, bono(true, "Solo cambia la descripción"));
+        assertThat(estado()).containsExactly(0, null);
+
+        conceptos.actualizar(bonoId, bono(false, null));
+        String motivo = "cambió el concepto Bono de prueba (no remunerativo, afecto a quinta)";
+        assertThat(estado()).containsExactly(1, motivo);
+        assertThat(estado(diciembre)).containsExactly(1, motivo);
+        assertThat(estado(lejana)).containsExactly(0, null);
+    }
+
+    private static ConceptoPlanillaRequestDTO bonoConNombre(String nombre) {
+        ConceptoPlanillaRequestDTO r = bono(true, null);
+        r.setNombre(nombre);
+        return r;
+    }
+
+    @Test
+    void unAcuerdoDeAcumulacionMarcaLasPlanillasDelTramoQueMueve() {
+        // Ingreso 01/01/2024: el año 1 vence el 01/01/2026; acumulado, el 01/01/2027.
+        detalles.generarPlanillaPeriodo(noviembre.getId());
+        PeriodoPlanilla fuera = periodo("Mensual 2027-02", "MENSUAL", LocalDate.of(2027, 2, 1), LocalDate.of(2027, 2, 28));
+        conDetalle(fuera, jdbc.queryForObject("SELECT id FROM concepto_planilla WHERE codigo = 'SUELDO_BASICO'", Long.class));
+
+        Long id = vacaciones.registrarAcumulacion(trabajador.getId(),
+                new AcumulacionRequestDTO(1, LocalDate.of(2025, 6, 1), null)).id();
+        assertThat(estado()).containsExactly(1, "se registró la acumulación de vacaciones del año 1");
+        assertThat(estado(fuera)).containsExactly(0, null);
+
+        vacaciones.eliminarAcumulacion(trabajador.getId(), id);
+        assertThat(estado()).containsExactly(2, "se eliminó la acumulación de vacaciones del año 1");
     }
 }

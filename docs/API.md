@@ -369,6 +369,11 @@ Reglas:
   - asistencias (crear, editar si algo cambió, eliminar), importación de Zlink, horario (si cambian los días),
     feriados y vacaciones → la mensual y la liquidación de esas fechas;
   - datos de pago, ingreso, baja o reactivación de un trabajador → todas las planillas de sus fechas;
+  - acuerdo de acumulación de vacaciones (registrar o eliminar) → la mensual y la liquidación del tramo cuyo
+    vencimiento mueve (del fin del plazo normal al del año siguiente);
+  - editar un concepto propio cambiando cómo se calcula (remunerativo, variable o afecto a quinta) → las planillas
+    que lo usan y las que leen meses anteriores donde se usó (hasta 12 meses atrás: quinta, promedios,
+    gratificación, CTS, liquidación). Cambiar solo el nombre, la descripción o el código PLAME no marca nada;
   - recalcular una mensual **con otros montos** → la gratificación, la CTS y la liquidación que la usan
     (recalcularla con los mismos montos no marca nada).
   - Las liquidaciones de otro trabajador no se marcan. Las cerradas y las que aún no se calcularon, tampoco.

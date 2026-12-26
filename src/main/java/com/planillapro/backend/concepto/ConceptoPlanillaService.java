@@ -1,6 +1,5 @@
 package com.planillapro.backend.concepto;
 
-import com.planillapro.backend.shared.exception.AccessDeniedAppException;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
@@ -10,7 +9,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.planillapro.backend.concepto.dto.ConceptoPlanillaRequestDTO;
 import com.planillapro.backend.concepto.dto.ConceptoPlanillaResponseDTO;
+import com.planillapro.backend.periodo.PlanillasDesactualizadas;
 import com.planillapro.backend.security.AuthenticatedUserService;
+import com.planillapro.backend.shared.exception.AccessDeniedAppException;
 import com.planillapro.backend.shared.exception.BusinessException;
 import com.planillapro.backend.shared.exception.ResourceNotFoundException;
 
@@ -30,13 +31,16 @@ public class ConceptoPlanillaService {
 
     private final ConceptoPlanillaRepository conceptoPlanillaRepository;
     private final AuthenticatedUserService authenticatedUserService;
+    private final PlanillasDesactualizadas planillasDesactualizadas;
 
     public ConceptoPlanillaService(
             ConceptoPlanillaRepository conceptoPlanillaRepository,
-            AuthenticatedUserService authenticatedUserService
+            AuthenticatedUserService authenticatedUserService,
+            PlanillasDesactualizadas planillasDesactualizadas
     ) {
         this.conceptoPlanillaRepository = conceptoPlanillaRepository;
         this.authenticatedUserService = authenticatedUserService;
+        this.planillasDesactualizadas = planillasDesactualizadas;
     }
 
     /** Conceptos del sistema. */
@@ -97,8 +101,22 @@ public class ConceptoPlanillaService {
         }
         String nombre = request.getNombre().trim();
         validarNombreLibre(concepto.getEmpresaId(), nombre, concepto.getId());
+        String antes = comoSeCalcula(concepto);
         aplicar(concepto, request, nombre);
-        return convertirAResponse(conceptoPlanillaRepository.save(concepto));
+        ConceptoPlanilla guardado = conceptoPlanillaRepository.save(concepto);
+        String despues = comoSeCalcula(guardado);
+        if (!antes.equals(despues)) {
+            planillasDesactualizadas.conceptoCambiado(guardado.getEmpresaId(), guardado.getId(),
+                    "cambió el concepto " + guardado.getNombre() + " (" + despues + ")");
+        }
+        return convertirAResponse(guardado);
+    }
+
+    /** Lo que el cálculo lee del concepto; el nombre, la descripción y el código PLAME no cambian montos. */
+    private static String comoSeCalcula(ConceptoPlanilla c) {
+        return (Boolean.TRUE.equals(c.getEsRemunerativo()) ? "remunerativo" : "no remunerativo")
+                + (Boolean.TRUE.equals(c.getEsVariable()) ? ", variable" : "")
+                + (Boolean.TRUE.equals(c.getAfectaQuinta()) ? ", afecto a quinta" : ", no afecto a quinta");
     }
 
     /** Un concepto inactivo no se puede agregar a nuevas planillas; lo ya registrado se mantiene. */
