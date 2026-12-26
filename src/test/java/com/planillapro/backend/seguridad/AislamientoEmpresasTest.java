@@ -224,6 +224,25 @@ class AislamientoEmpresasTest {
                 .containsEntry("rs", "EMPRESA B").containsEntry("fc", null);
     }
 
+    /** Un concepto de B responde exactamente igual que uno que no existe: no se puede saber si B lo usa. */
+    @Test
+    void unConceptoDeOtraEmpresaNoSeDistingueDeUnoInexistente() throws Exception {
+        var auth = comoAdminDeA();
+        for (String[] par : List.of(
+                new String[] {"/api/conceptos-planilla/codigo/BONO_B_PRUEBA", "/api/conceptos-planilla/codigo/NO_EXISTE_NUNCA"},
+                new String[] {"/api/conceptos-planilla/" + cB, "/api/conceptos-planilla/999999999"})) {
+            MvcResult deB = mvc.perform(request(HttpMethod.GET, par[0]).with(authentication(auth))).andReturn();
+            MvcResult inexistente = mvc.perform(request(HttpMethod.GET, par[1]).with(authentication(auth))).andReturn();
+            org.assertj.core.api.Assertions.assertThat(deB.getResponse().getStatus()).as(par[0]).isEqualTo(404)
+                    .isEqualTo(inexistente.getResponse().getStatus());
+            org.assertj.core.api.Assertions.assertThat(mensaje(deB)).as(par[0]).isEqualTo(mensaje(inexistente));
+        }
+    }
+
+    private String mensaje(MvcResult r) throws Exception {
+        return json.readTree(r.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8)).path("message").asText();
+    }
+
     @Test
     void lasListasDeLaEmpresaActualNoMuestranNadaDeOtra() throws Exception {
         var auth = comoAdminDeA();
