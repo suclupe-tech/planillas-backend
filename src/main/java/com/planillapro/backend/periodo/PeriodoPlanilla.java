@@ -48,6 +48,16 @@ public class PeriodoPlanilla {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    /** Solo lectura: las escribe PlanillasDesactualizadas con SQL (ver V41). */
+    @Column(name = "desactualizada_desde", insertable = false, updatable = false)
+    private LocalDateTime desactualizadaDesde;
+
+    @Column(name = "cambios_pendientes", insertable = false, updatable = false)
+    private Integer cambiosPendientes;
+
+    @Column(name = "ultimo_cambio", insertable = false, updatable = false)
+    private String ultimoCambio;
+
     @PrePersist
     public void prePersist() {
         this.createdAt = LocalDateTime.now();

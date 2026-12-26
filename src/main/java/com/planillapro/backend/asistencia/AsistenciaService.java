@@ -1,5 +1,6 @@
 package com.planillapro.backend.asistencia;
 
+import com.planillapro.backend.periodo.PlanillasDesactualizadas;
 import com.planillapro.backend.asistencia.dto.AsistenciaRequestDTO;
 import com.planillapro.backend.asistencia.dto.AsistenciaResponseDTO;
 import com.planillapro.backend.horario.ExcepcionDescanso;
@@ -28,6 +29,7 @@ public class AsistenciaService {
     private final AuthenticatedUserService authenticatedUserService;
     private final HorarioEmpresaService horarioEmpresaService;
     private final AuditoriaAsistencia auditoria;
+    private final PlanillasDesactualizadas planillas;
     private final ExcepcionDescanso excepcionDescanso;
 
     public AsistenciaService(
@@ -36,8 +38,10 @@ public class AsistenciaService {
             AuthenticatedUserService authenticatedUserService,
             HorarioEmpresaService horarioEmpresaService,
             AuditoriaAsistencia auditoria,
-            ExcepcionDescanso excepcionDescanso
+            ExcepcionDescanso excepcionDescanso,
+            PlanillasDesactualizadas planillas
     ) {
+        this.planillas = planillas;
         this.excepcionDescanso = excepcionDescanso;
         this.asistenciaRepository = asistenciaRepository;
         this.trabajadorRepository = trabajadorRepository;
@@ -72,6 +76,9 @@ public class AsistenciaService {
 
         Asistencia asistenciaGuardada = asistenciaRepository.save(asistencia);
         auditoria.creada(asistenciaGuardada);
+        planillas.marcar(asistenciaGuardada.getEmpresaId(), asistenciaGuardada.getTrabajadorId(),
+                asistenciaGuardada.getFecha(), "se registró una asistencia del "
+                        + PlanillasDesactualizadas.fecha(asistenciaGuardada.getFecha()));
 
         return convertirAResponse(asistenciaGuardada, trabajador);
     }
@@ -138,6 +145,9 @@ public class AsistenciaService {
 
         Asistencia asistenciaActualizada = asistenciaRepository.save(asistencia);
         auditoria.editada(antes, asistenciaActualizada);
+        if (!antes.equals(AuditoriaAsistencia.Foto.de(asistenciaActualizada))) {
+            marcarEdicion(antes, asistenciaActualizada);
+        }
 
         return convertirAResponse(asistenciaActualizada, trabajador);
     }
@@ -235,6 +245,17 @@ public class AsistenciaService {
 
         asistenciaRepository.delete(asistencia);
         auditoria.eliminada(AuditoriaAsistencia.Foto.de(asistencia), asistencia.getEmpresaId());
+        planillas.marcar(asistencia.getEmpresaId(), asistencia.getTrabajadorId(), asistencia.getFecha(),
+                "se eliminó una asistencia del " + PlanillasDesactualizadas.fecha(asistencia.getFecha()));
+    }
+
+    /** La planilla de la fecha anterior y la de la nueva (si se movió de día, o de trabajador). */
+    private void marcarEdicion(AuditoriaAsistencia.Foto antes, Asistencia a) {
+        String motivo = "se editó una asistencia del " + PlanillasDesactualizadas.fecha(a.getFecha());
+        planillas.marcar(a.getEmpresaId(), a.getTrabajadorId(), a.getFecha(), motivo);
+        if (!antes.fecha().equals(a.getFecha()) || !antes.trabajadorId().equals(a.getTrabajadorId())) {
+            planillas.marcar(a.getEmpresaId(), antes.trabajadorId(), antes.fecha(), motivo);
+        }
     }
 
     private Asistencia obtenerAsistenciaDeEmpresa(Long id) {

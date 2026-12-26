@@ -1,5 +1,6 @@
 package com.planillapro.backend.asistencia;
 
+import com.planillapro.backend.periodo.PlanillasDesactualizadas;
 import com.planillapro.backend.asistencia.dto.ImportacionZlinkDTO;
 import com.planillapro.backend.horario.HorarioEmpresaService;
 import com.planillapro.backend.security.AuthenticatedUserService;
@@ -46,12 +47,15 @@ public class ImportacionZlinkService {
     private final HorarioEmpresaService horarioEmpresaService;
     private final AuthenticatedUserService authenticatedUserService;
     private final AuditoriaAsistencia auditoria;
+    private final PlanillasDesactualizadas planillas;
 
     public ImportacionZlinkService(AsistenciaRepository asistenciaRepository,
                                    TrabajadorRepository trabajadorRepository,
                                    HorarioEmpresaService horarioEmpresaService,
                                    AuthenticatedUserService authenticatedUserService,
-                                   AuditoriaAsistencia auditoria) {
+                                   AuditoriaAsistencia auditoria,
+                                   PlanillasDesactualizadas planillas) {
+        this.planillas = planillas;
         this.asistenciaRepository = asistenciaRepository;
         this.trabajadorRepository = trabajadorRepository;
         this.horarioEmpresaService = horarioEmpresaService;
@@ -70,6 +74,14 @@ public class ImportacionZlinkService {
         ImportacionZlinkDTO r = analizar(empresaId, leer(archivo), true);
         auditoria.importada(empresaId, r.guardadas(), r.unaMarca(), r.yaRegistradas(), r.sinTrabajador(),
                 r.errores(), r.horasExtra(), r.horasDescanso());
+        List<java.time.LocalDate> fechas = r.filas().stream()
+                .filter(f -> NUEVA.equals(f.estado()) || UNA_MARCA.equals(f.estado()))
+                .map(ImportacionZlinkDTO.Fila::fecha).sorted().toList();
+        if (!fechas.isEmpty()) {
+            java.time.LocalDate desde = fechas.get(0), hasta = fechas.get(fechas.size() - 1);
+            planillas.marcar(empresaId, null, desde, hasta, "se importaron asistencias del huellero "
+                    + PlanillasDesactualizadas.rango(desde, hasta));
+        }
         return r;
     }
 

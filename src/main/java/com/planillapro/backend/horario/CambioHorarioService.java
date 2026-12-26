@@ -1,5 +1,6 @@
 package com.planillapro.backend.horario;
 
+import com.planillapro.backend.periodo.PlanillasDesactualizadas;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -23,11 +24,13 @@ public class CambioHorarioService {
     private final HorarioEmpresaService horarioEmpresaService;
     private final AsistenciaService asistenciaService;
     private final AuditoriaAsistencia auditoria;
+    private final PlanillasDesactualizadas planillas;
 
     private static final String[] DIAS = {"Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"};
 
     public CambioHorarioService(HorarioEmpresaService horarioEmpresaService, AsistenciaService asistenciaService,
-                                AuditoriaAsistencia auditoria) {
+                                AuditoriaAsistencia auditoria, PlanillasDesactualizadas planillas) {
+        this.planillas = planillas;
         this.horarioEmpresaService = horarioEmpresaService;
         this.asistenciaService = asistenciaService;
         this.auditoria = auditoria;
@@ -45,6 +48,7 @@ public class CambioHorarioService {
         String programado = v.desde().isAfter(hoy) ? " (programado)" : "";
         auditoria.deEmpresa(empresaId, "CAMBIAR_HORARIO", "Rige " + desde(v) + programado + ": "
                 + diferencias(v.antes(), v.despues()) + " · " + efectos(r));
+        marcarPlanillas(empresaId, v, "cambió el horario " + desde(v));
         return r;
     }
 
@@ -59,7 +63,19 @@ public class CambioHorarioService {
         HorarioEmpresaDTO r = ponerAlDia(empresaId, v, hoy);
         auditoria.deEmpresa(empresaId, "CANCELAR_HORARIO_PROGRAMADO", "Iba a regir " + desde(v) + ": "
                 + diferencias(v.despues(), v.antes()) + "; sigue el horario anterior · " + efectos(r));
+        marcarPlanillas(empresaId, v, "se canceló el cambio de horario que iba a regir " + desde(v));
         return r;
+    }
+
+    /** El horario fija el valor de la hora y las horas extra: toca las planillas de su vigencia. */
+    private void marcarPlanillas(Long empresaId, Vigencia v, String motivo) {
+        if (!mismosDias(v.antes(), v.despues())) {
+            planillas.marcar(empresaId, null, v.desde(), v.hasta(), motivo);
+        }
+    }
+
+    private static boolean mismosDias(List<DiaHorarioDTO> a, List<DiaHorarioDTO> b) {
+        return "sin cambios en los días".equals(diferencias(a, b));
     }
 
     private static String desde(Vigencia v) {
