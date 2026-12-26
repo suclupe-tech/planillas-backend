@@ -32,6 +32,7 @@ public class PlanillasDesactualizadas {
     private static final String DIRECTAS = "p.tipo NOT IN ('GRATIFICACION', 'CTS')";
     private static final String TODAS = "TRUE";
     private static final String QUE_USAN_MENSUALES = "p.tipo IN ('GRATIFICACION', 'CTS', 'LIQUIDACION')";
+    private static final String SOLO_LIQUIDACION = "p.tipo = 'LIQUIDACION'";
 
     /**
      * Asistencias, horario, feriados y vacaciones: las leen la planilla mensual y la liquidación.
@@ -52,9 +53,13 @@ public class PlanillasDesactualizadas {
         return actualizar(TODAS, empresaId, trabajadorId, desde, hasta, motivo);
     }
 
-    /** Una mensual se recalculó y sus montos cambiaron: la gratificación, CTS y liquidación que la usan. */
-    public int mensualRecalculada(PeriodoPlanilla mensual) {
-        return actualizar(QUE_USAN_MENSUALES, mensual.getEmpresa().getId(), null,
+    /**
+     * Una mensual se recalculó y sus montos cambiaron. De ella, la gratificación y la CTS solo leen los
+     * ingresos variables; la liquidación lee además la quinta, lo retenido y la indemnización vacacional.
+     * Si los variables no cambiaron, solo se marca la liquidación.
+     */
+    public int mensualRecalculada(PeriodoPlanilla mensual, boolean variablesCambiaron) {
+        return actualizar(variablesCambiaron ? QUE_USAN_MENSUALES : SOLO_LIQUIDACION, mensual.getEmpresa().getId(), null,
                 mensual.getFechaInicio(), mensual.getFechaFin(), "se recalculó la " + mensual.getNombre());
     }
 
@@ -84,6 +89,17 @@ public class PlanillasDesactualizadas {
                                   AND q.fecha_inicio <= p.fecha_fin
                                   AND q.fecha_fin >= CAST(p.fecha_inicio - INTERVAL '12 months' AS DATE))
                 """, LocalDateTime.now(), recortar(motivo), empresaId, conceptoId);
+    }
+
+    /** Los ingresos variables de la planilla: lo único que la gratificación y la CTS leen de una mensual. */
+    public String huellaVariables(Long periodoId) {
+        return jdbc.queryForObject("""
+                SELECT COALESCE(string_agg(d.trabajador_id || ':' || d.concepto_planilla_id || ':' || d.monto, ','
+                                           ORDER BY d.trabajador_id, d.concepto_planilla_id, d.monto), '')
+                  FROM detalle_planilla d
+                  JOIN concepto_planilla c ON c.id = d.concepto_planilla_id
+                 WHERE d.periodo_planilla_id = ? AND d.tipo = 'INGRESO' AND c.es_variable
+                """, String.class, periodoId);
     }
 
     /** Los montos de la planilla, para saber si recalcularla cambió algo. */

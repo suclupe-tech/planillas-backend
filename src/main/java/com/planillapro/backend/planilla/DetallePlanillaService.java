@@ -399,11 +399,13 @@ public class DetallePlanillaService {
         String tipo = periodo.getTipo() == null ? "" : periodo.getTipo().toUpperCase(Locale.ROOT);
         boolean mensual = TipoPlanilla.MENSUAL.equals(tipo);
         String antes = mensual ? planillasDesactualizadas.huella(periodoPlanillaId) : null;
+        String variablesAntes = mensual ? planillasDesactualizadas.huellaVariables(periodoPlanillaId) : null;
         generadores.getOrDefault(tipo, generadorBasico).generar(periodo);
         detallePlanillaRepository.flush();
         planillasDesactualizadas.limpiar(periodo.getId()); // quedó con los datos actuales
         if (mensual && !antes.equals(planillasDesactualizadas.huella(periodoPlanillaId))) {
-            planillasDesactualizadas.mensualRecalculada(periodo);
+            planillasDesactualizadas.mensualRecalculada(periodo,
+                    !variablesAntes.equals(planillasDesactualizadas.huellaVariables(periodoPlanillaId)));
         }
 
         return calcularResumenPeriodo(periodoPlanillaId);
