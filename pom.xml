@@ -117,6 +117,10 @@
 				<artifactId>maven-surefire-plugin</artifactId>
 				<configuration>
 					<argLine>-Duser.timezone=America/Lima</argLine>
+					<!-- Las pruebas sí validan el esquema contra las entidades (la app no, para arrancar rápido). -->
+					<systemPropertyVariables>
+						<spring.jpa.hibernate.ddl-auto>validate</spring.jpa.hibernate.ddl-auto>
+					</systemPropertyVariables>
 				</configuration>
 			</plugin>
 			<plugin>
