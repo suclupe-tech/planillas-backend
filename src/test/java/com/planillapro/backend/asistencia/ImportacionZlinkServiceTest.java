@@ -44,6 +44,9 @@ class ImportacionZlinkServiceTest {
     @Mock
     private AuthenticatedUserService authenticatedUserService;
 
+    @Mock
+    private com.planillapro.backend.asistencia.AuditoriaAsistencia auditoriaAsistencia;
+
     @InjectMocks
     private ImportacionZlinkService service;
 

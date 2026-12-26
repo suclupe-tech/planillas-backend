@@ -32,6 +32,9 @@ class FeriadoServiceTest {
     @Mock
     private AuthenticatedUserService authenticatedUserService;
 
+    @Mock
+    private com.planillapro.backend.asistencia.AuditoriaAsistencia auditoriaAsistencia;
+
     @InjectMocks
     private FeriadoService service;
 

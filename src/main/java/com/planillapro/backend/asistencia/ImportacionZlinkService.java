@@ -45,15 +45,18 @@ public class ImportacionZlinkService {
     private final TrabajadorRepository trabajadorRepository;
     private final HorarioEmpresaService horarioEmpresaService;
     private final AuthenticatedUserService authenticatedUserService;
+    private final AuditoriaAsistencia auditoria;
 
     public ImportacionZlinkService(AsistenciaRepository asistenciaRepository,
                                    TrabajadorRepository trabajadorRepository,
                                    HorarioEmpresaService horarioEmpresaService,
-                                   AuthenticatedUserService authenticatedUserService) {
+                                   AuthenticatedUserService authenticatedUserService,
+                                   AuditoriaAsistencia auditoria) {
         this.asistenciaRepository = asistenciaRepository;
         this.trabajadorRepository = trabajadorRepository;
         this.horarioEmpresaService = horarioEmpresaService;
         this.authenticatedUserService = authenticatedUserService;
+        this.auditoria = auditoria;
     }
 
     public ImportacionZlinkDTO vistaPrevia(Long empresaId, MultipartFile archivo) {
@@ -64,7 +67,10 @@ public class ImportacionZlinkService {
     @Transactional
     public ImportacionZlinkDTO importar(Long empresaId, MultipartFile archivo) {
         authenticatedUserService.validarAccesoEmpresa(empresaId);
-        return analizar(empresaId, leer(archivo), true);
+        ImportacionZlinkDTO r = analizar(empresaId, leer(archivo), true);
+        auditoria.importada(empresaId, r.guardadas(), r.unaMarca(), r.yaRegistradas(), r.sinTrabajador(),
+                r.errores(), r.horasExtra(), r.horasDescanso());
+        return r;
     }
 
     ImportacionZlinkDTO analizar(Long empresaId, List<LectorZlink.Fila> filas, boolean guardar) {

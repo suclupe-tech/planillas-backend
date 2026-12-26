@@ -574,6 +574,11 @@ GET /api/auditoria-planilla/empresa-actual/csv?...    # mismos filtros, hasta 20
 - La categoría `accesos` (usuarios, roles y contraseñas) solo la ven `ADMIN_EMPRESA` y `SUPER_ADMIN`. Para RRHH y
   CONTADOR esos registros no aparecen en la lista, los totales, el filtro de usuarios ni el CSV, y pedir
   `categoria=accesos` responde 403.
+- La categoría `asistencia` reúne lo que cambia horas pagables, con quién lo hizo y qué cambió (antes → después):
+  `CREAR_ASISTENCIA`, `EDITAR_ASISTENCIA` (solo si algo cambió), `ELIMINAR_ASISTENCIA`, `IMPORTAR_ASISTENCIA`
+  (un registro por importación de Zlink, con el resumen), `CAMBIAR_HORARIO` (desde cuándo rige, qué días
+  cambiaron, cuántas asistencias se recalcularon y cuántos días libres a cambio se quitaron),
+  `CANCELAR_HORARIO_PROGRAMADO`, `AGREGAR_FERIADO` y `QUITAR_FERIADO`. La ven todos los roles de la empresa.
 - No hay otras rutas de auditoría. Las antiguas (`/periodo/{id}`, `/trabajador/{id}`, `/usuario/{id}`, `/accion/{a}`,
   `/empresa-actual`) se quitaron: las que buscaban por id no comprobaban la empresa.
 

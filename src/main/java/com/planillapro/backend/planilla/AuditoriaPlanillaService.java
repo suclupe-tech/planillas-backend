@@ -113,7 +113,8 @@ public class AuditoriaPlanillaService {
 
         Map<String, Long> porCategoria = new LinkedHashMap<>();
         for (String c : List.of(CategoriaAuditoria.CALCULO, CategoriaAuditoria.MANUAL,
-                CategoriaAuditoria.DESCARGA, CategoriaAuditoria.TRABAJADORES, CategoriaAuditoria.ACCESOS)) {
+                CategoriaAuditoria.DESCARGA, CategoriaAuditoria.TRABAJADORES, CategoriaAuditoria.ASISTENCIA,
+                CategoriaAuditoria.ACCESOS)) {
             if (accesos || !CategoriaAuditoria.ACCESOS.equals(c)) {
                 porCategoria.put(c, 0L);
             }
