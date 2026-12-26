@@ -26,7 +26,8 @@ class ConceptoPlanillaServiceTest {
     @BeforeEach
     void setUp() {
         repository = mock(ConceptoPlanillaRepository.class);
-        service = new ConceptoPlanillaService(repository, mock(AuthenticatedUserService.class));
+        service = new ConceptoPlanillaService(repository, mock(AuthenticatedUserService.class),
+                mock(com.planillapro.backend.periodo.PlanillasDesactualizadas.class));
         when(repository.save(any())).thenAnswer(i -> {
             ConceptoPlanilla c = i.getArgument(0);
             if (c.getId() == null) {

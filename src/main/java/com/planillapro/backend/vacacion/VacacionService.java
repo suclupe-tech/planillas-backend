@@ -197,6 +197,7 @@ public class VacacionService {
         a.setFechaAcuerdo(request.fechaAcuerdo());
         a.setObservacion(request.observacion());
         a = acumulacionRepository.save(a);
+        marcarPorAcumulacion(trabajador, anio, "se registró la acumulación de vacaciones del año " + anio);
 
         List<Integer> anios = new ArrayList<>(existentes);
         anios.add(anio);
@@ -215,6 +216,19 @@ public class VacacionService {
         validarSinPlanillaCerrada(trabajador, SaldoVacaciones.limite(ingreso, a.getAnioServicio()).plusDays(1),
                 SaldoVacaciones.limite(ingreso, a.getAnioServicio() + 1).plusDays(1));
         acumulacionRepository.delete(a);
+        marcarPorAcumulacion(trabajador, a.getAnioServicio(),
+                "se eliminó la acumulación de vacaciones del año " + a.getAnioServicio());
+    }
+
+    /**
+     * El acuerdo mueve el vencimiento del año: del plazo normal al del año siguiente. Cambia la
+     * indemnización vacacional de las mensuales de ese tramo y la liquidación si el cese cae después.
+     */
+    private void marcarPorAcumulacion(Trabajador trabajador, int anio, String motivo) {
+        LocalDate ingreso = trabajador.getFechaIngreso();
+        planillas.marcar(trabajador.getEmpresa().getId(), trabajador.getId(),
+                SaldoVacaciones.limite(ingreso, anio).plusDays(1),
+                SaldoVacaciones.limite(ingreso, anio + 1).plusDays(1), motivo);
     }
 
     static AcumulacionResponseDTO convertir(

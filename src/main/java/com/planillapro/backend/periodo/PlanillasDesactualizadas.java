@@ -58,6 +58,34 @@ public class PlanillasDesactualizadas {
                 mensual.getFechaInicio(), mensual.getFechaFin(), "se recalculó la " + mensual.getNombre());
     }
 
+    /**
+     * Cambió cómo se calcula un concepto propio (remunerativo, variable o afecto a quinta). Lo leen la
+     * planilla que lo usa y las que toman meses anteriores: quinta (meses previos del año), promedios de
+     * variables (6 meses), gratificación, CTS y liquidación. Se marcan las abiertas que lo usan o cuyo
+     * rango, extendido 12 meses hacia atrás, cruza una planilla que lo usa.
+     */
+    public int conceptoCambiado(Long empresaId, Long conceptoId, String motivo) {
+        if (empresaId == null || conceptoId == null) {
+            return 0;
+        }
+        return jdbc.update("""
+                UPDATE periodo_planilla p
+                   SET desactualizada_desde = COALESCE(p.desactualizada_desde, ?),
+                       cambios_pendientes = p.cambios_pendientes + 1,
+                       ultimo_cambio = ?
+                 WHERE p.empresa_id = ?
+                   AND p.estado = 'ABIERTO'
+                   AND EXISTS (SELECT 1 FROM detalle_planilla d WHERE d.periodo_planilla_id = p.id)
+                   AND EXISTS (SELECT 1
+                                 FROM detalle_planilla d
+                                 JOIN periodo_planilla q ON q.id = d.periodo_planilla_id
+                                WHERE d.concepto_planilla_id = ?
+                                  AND q.empresa_id = p.empresa_id
+                                  AND q.fecha_inicio <= p.fecha_fin
+                                  AND q.fecha_fin >= CAST(p.fecha_inicio - INTERVAL '12 months' AS DATE))
+                """, LocalDateTime.now(), recortar(motivo), empresaId, conceptoId);
+    }
+
     /** Los montos de la planilla, para saber si recalcularla cambió algo. */
     public String huella(Long periodoId) {
         return jdbc.queryForObject("""
