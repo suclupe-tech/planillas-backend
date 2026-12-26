@@ -327,6 +327,8 @@ GET /api/conceptos-planilla/{id}
 GET /api/conceptos-planilla/codigo/{codigo}
 ```
 
+- Un concepto de otra empresa (por id o por código) responde **404**, igual que uno que no existe.
+
 Conceptos principales:
 
 - SUELDO_BASICO

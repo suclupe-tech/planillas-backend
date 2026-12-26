@@ -1,5 +1,6 @@
 package com.planillapro.backend.concepto;
 
+import com.planillapro.backend.shared.exception.AccessDeniedAppException;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
@@ -186,10 +187,18 @@ public class ConceptoPlanillaService {
         return concepto;
     }
 
-    /** Un concepto de otra empresa se comporta como inexistente. */
+    /**
+     * Un concepto de otra empresa se comporta como inexistente: 404, igual que un código que no existe.
+     * Con 403 se podía probar códigos (BONO_GERENCIA, COMISION_VENTAS…) y saber cuáles usan otras empresas.
+     */
     private void validarVisible(ConceptoPlanilla concepto) {
-        if (concepto.getEmpresaId() != null) {
+        if (concepto.getEmpresaId() == null) {
+            return;
+        }
+        try {
             authenticatedUserService.validarAccesoEmpresa(concepto.getEmpresaId());
+        } catch (AccessDeniedAppException e) {
+            throw new ResourceNotFoundException("Concepto de planilla no encontrado");
         }
     }
 
