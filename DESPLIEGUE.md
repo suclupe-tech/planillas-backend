@@ -36,4 +36,8 @@ En el backend, pon `CORS_ALLOWED_ORIGINS` = `https://<frontend>.onrender.com` y 
 ## Qué esperar
 
 - El plan gratuito apaga el backend tras 15 minutos sin uso. La primera visita después tarda cerca de un minuto.
+- **Arranque con CDS:** la imagen guarda en `app.jsa` las clases que Spring carga al arrancar (se genera en el build,
+  sin base de datos). Con la CPU del plan gratuito, abrir el puerto pasa de ~70 s a ~43 s (medido con `--cpus=0.2`).
+  El check `imagen` de GitHub falla si el archivo no se genera. Si un despliegue queda "live" pero la API sigue con la
+  versión anterior, reinicia el servicio en Render (Manual Deploy → Restart).
 - La JWT_SECRET la genera Render. Si cambia, los usuarios solo tienen que volver a iniciar sesión.

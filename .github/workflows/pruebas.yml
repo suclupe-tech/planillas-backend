@@ -58,3 +58,18 @@ jobs:
           name: surefire-reports
           path: target/surefire-reports
           retention-days: 7
+
+  # Construye la imagen de Render y confirma que se generó el archivo CDS (arranque rápido).
+  # Si un cambio hace que Spring no arranque sin base de datos, la imagen se construiría igual
+  # pero arrancaría lento en Render; este paso lo detecta antes de fusionar.
+  imagen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir la imagen
+        shell: bash # con pipefail: si docker build falla, el paso falla aunque tee no
+        run: docker build --progress=plain -t planillapro-api . 2>&1 | tee build.log
+      - name: Comprobar el archivo CDS
+        # Exige el tamaño ("(83M)"): el log también muestra el comando, que contiene el mismo texto.
+        run: 'grep -qE "CDS: archivo generado \([0-9.]+[KMG]\)" build.log'
