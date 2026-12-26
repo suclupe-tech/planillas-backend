@@ -276,6 +276,10 @@ public class DatosDemo implements ApplicationRunner {
         manual(noviembre, jorge, "ADELANTO", "300");
         generar(noviembre);
         generar(cts);
+        // Diciembre y su gratificación se leen entre sí: la gratificación toma los ingresos variables de
+        // diciembre, y la quinta de diciembre toma la gratificación pagada en el mes. Por eso diciembre
+        // va antes y se recalcula después (sus variables no cambian, así que la gratificación queda al día).
+        generar(diciembre);
         generar(gratificacion);
         generar(diciembre);
 

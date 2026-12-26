@@ -223,6 +223,18 @@ class PlanillaDesactualizadaIntegracionTest {
         assertThat(estado(grati)).containsExactly(0, null);
     }
 
+    /** Lo que pasa en la demo y en diciembre: la gratificación se calcula antes que la mensual del mes. */
+    @Test
+    void laGratificacionNoSeMarcaSiLaMensualNoTraeIngresosVariables() {
+        asistencias.crear(asistencia(MARTES, LocalTime.of(17, 0)));   // jornada normal: sin horas extra
+        PeriodoPlanilla grati = periodo("Gratificación 2026-12", "GRATIFICACION",
+                LocalDate.of(2026, 7, 1), LocalDate.of(2026, 12, 31));
+        detalles.generarPlanillaPeriodo(grati.getId());
+
+        detalles.generarPlanillaPeriodo(noviembre.getId());   // primera vez: sueldo, aportes, quinta
+        assertThat(estado(grati)).containsExactly(0, null);
+    }
+
     private PeriodoPlanilla periodo(String nombre, String tipo, LocalDate inicio, LocalDate fin) {
         PeriodoPlanilla p = new PeriodoPlanilla();
         p.setEmpresa(empresa);

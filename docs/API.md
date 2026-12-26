@@ -374,8 +374,9 @@ Reglas:
   - editar un concepto propio cambiando cómo se calcula (remunerativo, variable o afecto a quinta) → las planillas
     que lo usan y las que leen meses anteriores donde se usó (hasta 12 meses atrás: quinta, promedios,
     gratificación, CTS, liquidación). Cambiar solo el nombre, la descripción o el código PLAME no marca nada;
-  - recalcular una mensual **con otros montos** → la gratificación, la CTS y la liquidación que la usan
-    (recalcularla con los mismos montos no marca nada).
+  - recalcular una mensual **con otros montos** → la liquidación que la usa; la gratificación y la CTS solo si
+    cambiaron sus **ingresos variables**, que es lo único que leen de ella (recalcularla con los mismos montos
+    no marca nada).
   - Las liquidaciones de otro trabajador no se marcan. Las cerradas y las que aún no se calcularon, tampoco.
 
 ---
