@@ -1,6 +1,7 @@
 package com.planillapro.backend.horario;
 
 import com.planillapro.backend.asistencia.AsistenciaService;
+import com.planillapro.backend.asistencia.AuditoriaAsistencia;
 import com.planillapro.backend.horario.dto.FeriadoDTO;
 import com.planillapro.backend.security.AuthenticatedUserService;
 import com.planillapro.backend.shared.exception.BusinessException;
@@ -20,12 +21,14 @@ public class FeriadoService {
     private final FeriadoRepository repository;
     private final AsistenciaService asistenciaService;
     private final AuthenticatedUserService authenticatedUserService;
+    private final AuditoriaAsistencia auditoria;
 
     public FeriadoService(FeriadoRepository repository, AsistenciaService asistenciaService,
-                          AuthenticatedUserService authenticatedUserService) {
+                          AuthenticatedUserService authenticatedUserService, AuditoriaAsistencia auditoria) {
         this.repository = repository;
         this.asistenciaService = asistenciaService;
         this.authenticatedUserService = authenticatedUserService;
+        this.auditoria = auditoria;
     }
 
     public List<FeriadoDTO> listar(Long empresaId, int anio) {
@@ -52,6 +55,8 @@ public class FeriadoService {
 
         // Las asistencias ya registradas ese día pasan a contarse como trabajo en feriado.
         int recalculadas = asistenciaService.recalcularFecha(empresaId, guardado.getFecha());
+        auditoria.deEmpresa(empresaId, "AGREGAR_FERIADO", AuditoriaAsistencia.fecha(guardado.getFecha()) + " "
+                + guardado.getNombre() + " · " + AuditoriaAsistencia.recalculadas(recalculadas));
         return new FeriadoDTO(guardado.getId(), guardado.getFecha(), guardado.getNombre(), false, recalculadas);
     }
 
@@ -69,7 +74,10 @@ public class FeriadoService {
         }
         repository.delete(f);
         repository.flush();
-        return asistenciaService.recalcularFecha(empresaId, f.getFecha());
+        int recalculadas = asistenciaService.recalcularFecha(empresaId, f.getFecha());
+        auditoria.deEmpresa(empresaId, "QUITAR_FERIADO", AuditoriaAsistencia.fecha(f.getFecha()) + " "
+                + f.getNombre() + " · " + AuditoriaAsistencia.recalculadas(recalculadas));
+        return recalculadas;
     }
 
     private static FeriadoDTO aDto(Feriado f) {

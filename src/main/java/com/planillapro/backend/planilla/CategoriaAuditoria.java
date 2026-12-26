@@ -15,6 +15,8 @@ public final class CategoriaAuditoria {
     public static final String DESCARGA = "descarga";
     public static final String ACCESOS = "accesos";
     public static final String TRABAJADORES = "trabajadores";
+    /** Lo que cambia las horas pagables: asistencias, importación del huellero, horario y feriados. */
+    public static final String ASISTENCIA = "asistencia";
 
     private record Info(String categoria, String texto) { }
 
@@ -39,6 +41,14 @@ public final class CategoriaAuditoria {
         ACCIONES.put("DAR_DE_BAJA_TRABAJADOR", new Info(TRABAJADORES, "Dio de baja a un trabajador"));
         ACCIONES.put("REACTIVAR_TRABAJADOR", new Info(TRABAJADORES, "Reactivó a un trabajador"));
         ACCIONES.put("CAMBIAR_MI_PASSWORD", new Info(ACCESOS, "Cambió su propia contraseña"));
+        ACCIONES.put("CREAR_ASISTENCIA", new Info(ASISTENCIA, "Registró una asistencia"));
+        ACCIONES.put("EDITAR_ASISTENCIA", new Info(ASISTENCIA, "Editó una asistencia"));
+        ACCIONES.put("ELIMINAR_ASISTENCIA", new Info(ASISTENCIA, "Eliminó una asistencia"));
+        ACCIONES.put("IMPORTAR_ASISTENCIA", new Info(ASISTENCIA, "Importó asistencias del huellero"));
+        ACCIONES.put("CAMBIAR_HORARIO", new Info(ASISTENCIA, "Cambió el horario"));
+        ACCIONES.put("CANCELAR_HORARIO_PROGRAMADO", new Info(ASISTENCIA, "Canceló un cambio de horario programado"));
+        ACCIONES.put("AGREGAR_FERIADO", new Info(ASISTENCIA, "Agregó un feriado"));
+        ACCIONES.put("QUITAR_FERIADO", new Info(ASISTENCIA, "Quitó un feriado"));
     }
 
     private CategoriaAuditoria() {

@@ -36,6 +36,8 @@ class CambioHorarioIntegracionTest {
     private static final LocalDate MIERCOLES = LocalDate.of(2026, 11, 11);
 
     @MockitoBean private AuthenticatedUserService authenticatedUserService;
+    /** La auditoría de estos cambios se prueba aparte, con un usuario real (AuditoriaAsistenciaIntegracionTest). */
+    @MockitoBean private com.planillapro.backend.asistencia.AuditoriaAsistencia auditoriaAsistencia;
     @Autowired private CambioHorarioService cambioHorario;
     @Autowired private EmpresaRepository empresas;
     @Autowired private TrabajadorRepository trabajadores;

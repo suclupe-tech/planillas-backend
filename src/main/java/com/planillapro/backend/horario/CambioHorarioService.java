@@ -7,7 +7,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.planillapro.backend.asistencia.AsistenciaService;
+import com.planillapro.backend.asistencia.AuditoriaAsistencia;
 import com.planillapro.backend.horario.HorarioEmpresaService.Vigencia;
+import com.planillapro.backend.horario.dto.DiaHorarioDTO;
 import com.planillapro.backend.horario.dto.HorarioEmpresaDTO;
 
 /**
@@ -20,10 +22,15 @@ public class CambioHorarioService {
 
     private final HorarioEmpresaService horarioEmpresaService;
     private final AsistenciaService asistenciaService;
+    private final AuditoriaAsistencia auditoria;
 
-    public CambioHorarioService(HorarioEmpresaService horarioEmpresaService, AsistenciaService asistenciaService) {
+    private static final String[] DIAS = {"Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"};
+
+    public CambioHorarioService(HorarioEmpresaService horarioEmpresaService, AsistenciaService asistenciaService,
+                                AuditoriaAsistencia auditoria) {
         this.horarioEmpresaService = horarioEmpresaService;
         this.asistenciaService = asistenciaService;
+        this.auditoria = auditoria;
     }
 
     @Transactional
@@ -34,7 +41,11 @@ public class CambioHorarioService {
     @Transactional
     HorarioEmpresaDTO guardar(Long empresaId, HorarioEmpresaDTO request, LocalDate hoy) {
         Vigencia v = horarioEmpresaService.guardar(empresaId, request, hoy); // valida el acceso
-        return ponerAlDia(empresaId, v, hoy);
+        HorarioEmpresaDTO r = ponerAlDia(empresaId, v, hoy);
+        String programado = v.desde().isAfter(hoy) ? " (programado)" : "";
+        auditoria.deEmpresa(empresaId, "CAMBIAR_HORARIO", "Rige " + desde(v) + programado + ": "
+                + diferencias(v.antes(), v.despues()) + " · " + efectos(r));
+        return r;
     }
 
     @Transactional
@@ -45,7 +56,41 @@ public class CambioHorarioService {
     @Transactional
     HorarioEmpresaDTO cancelarProgramado(Long empresaId, LocalDate desde, LocalDate hoy) {
         Vigencia v = horarioEmpresaService.cancelarProgramado(empresaId, desde, hoy); // valida el acceso
-        return ponerAlDia(empresaId, v, hoy);
+        HorarioEmpresaDTO r = ponerAlDia(empresaId, v, hoy);
+        auditoria.deEmpresa(empresaId, "CANCELAR_HORARIO_PROGRAMADO", "Iba a regir " + desde(v) + ": "
+                + diferencias(v.despues(), v.antes()) + "; sigue el horario anterior · " + efectos(r));
+        return r;
+    }
+
+    private static String desde(Vigencia v) {
+        return v.desde().equals(HorarioEmpresaService.INICIO) ? "desde el inicio"
+                : "desde el " + AuditoriaAsistencia.fecha(v.desde());
+    }
+
+    /** "Lu 8 → 9 h, Sá 8 h → descanso" (o "sin cambios en los días" si es igual). */
+    static String diferencias(List<DiaHorarioDTO> antes, List<DiaHorarioDTO> despues) {
+        List<String> cambios = new java.util.ArrayList<>();
+        for (DiaHorarioDTO d : despues) {
+            DiaHorarioDTO a = antes.stream().filter(x -> x.diaSemana().equals(d.diaSemana())).findFirst().orElse(null);
+            String nombre = DIAS[d.diaSemana() - 1];
+            if (a == null || a.horasJornada().compareTo(d.horasJornada()) != 0) {
+                cambios.add(nombre + " " + (a == null ? "—" : jornada(a)) + " → " + jornada(d));
+            } else if (!a.minutosRefrigerio().equals(d.minutosRefrigerio()) && d.horasJornada().signum() > 0) {
+                cambios.add(nombre + " refrigerio " + a.minutosRefrigerio() + " → " + d.minutosRefrigerio() + " min");
+            }
+        }
+        return cambios.isEmpty() ? "sin cambios en los días" : String.join(", ", cambios);
+    }
+
+    private static String jornada(DiaHorarioDTO d) {
+        return d.horasJornada().signum() == 0 ? "descanso" : d.horasJornada().stripTrailingZeros().toPlainString() + " h";
+    }
+
+    private static String efectos(HorarioEmpresaDTO r) {
+        int quitados = r.descansosQuitados() == null ? 0 : r.descansosQuitados().size();
+        return AuditoriaAsistencia.recalculadas(r.asistenciasRecalculadas() == null ? 0 : r.asistenciasRecalculadas())
+                + (quitados == 0 ? "" : quitados == 1 ? ", 1 día libre a cambio quitado"
+                : ", " + quitados + " días libres a cambio quitados");
     }
 
     private HorarioEmpresaDTO ponerAlDia(Long empresaId, Vigencia v, LocalDate hoy) {

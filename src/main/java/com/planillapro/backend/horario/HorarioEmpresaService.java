@@ -61,8 +61,12 @@ public class HorarioEmpresaService {
         this.authenticatedUserService = authenticatedUserService;
     }
 
-    /** Versión recién guardada o quitada: qué fechas cubre, para recalcular solo esas asistencias. */
-    public record Vigencia(LocalDate desde, LocalDate hasta, LocalDate minimoEditable) {
+    /**
+     * Versión recién guardada o quitada: qué fechas cubre (para recalcular solo esas asistencias) y qué
+     * horario regía en {@code desde} antes y después del cambio (para la auditoría).
+     */
+    public record Vigencia(LocalDate desde, LocalDate hasta, LocalDate minimoEditable,
+                           List<DiaHorarioDTO> antes, List<DiaHorarioDTO> despues) {
     }
 
     /** Horario por defecto: lunes a sábado 8 h con 60 min de refrigerio, domingo descanso. */
@@ -133,6 +137,9 @@ public class HorarioEmpresaService {
                     + MESES_MAXIMOS_PROGRAMADO + " meses de anticipación");
         }
 
+        Map.Entry<LocalDate, List<DiaHorarioDTO>> previa = guardadas.floorEntry(desde);
+        List<DiaHorarioDTO> antes = previa == null ? diasPorDefecto() : previa.getValue();
+
         repository.deleteByEmpresaIdAndVigenteDesde(empresaId, desde);
         repository.flush();
 
@@ -148,7 +155,9 @@ public class HorarioEmpresaService {
         repository.flush();
 
         LocalDate siguiente = guardadas.higherKey(desde);
-        return new Vigencia(desde, siguiente == null ? null : siguiente.minusDays(1), minimo);
+        List<DiaHorarioDTO> despues = request.dias().stream()
+                .sorted((a, b) -> a.diaSemana() - b.diaSemana()).toList();
+        return new Vigencia(desde, siguiente == null ? null : siguiente.minusDays(1), minimo, antes, despues);
     }
 
     /**
@@ -166,10 +175,14 @@ public class HorarioEmpresaService {
             throw new BusinessException("Ese horario ya está en uso desde el " + ddmm(desde)
                     + ": para corregirlo, guarde un horario nuevo");
         }
-        LocalDate siguiente = versiones(empresaId).higherKey(desde);
+        TreeMap<LocalDate, List<DiaHorarioDTO>> guardadas = versiones(empresaId);
+        LocalDate siguiente = guardadas.higherKey(desde);
+        Map.Entry<LocalDate, List<DiaHorarioDTO>> previa = guardadas.lowerEntry(desde);
+        List<DiaHorarioDTO> antes = guardadas.get(desde);
         repository.deleteByEmpresaIdAndVigenteDesde(empresaId, desde);
         repository.flush();
-        return new Vigencia(desde, siguiente == null ? null : siguiente.minusDays(1), minimoEditable(empresaId));
+        return new Vigencia(desde, siguiente == null ? null : siguiente.minusDays(1), minimoEditable(empresaId),
+                antes, previa == null ? diasPorDefecto() : previa.getValue());
     }
 
     /**

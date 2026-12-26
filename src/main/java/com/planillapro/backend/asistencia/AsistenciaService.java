@@ -27,6 +27,7 @@ public class AsistenciaService {
     private final TrabajadorRepository trabajadorRepository;
     private final AuthenticatedUserService authenticatedUserService;
     private final HorarioEmpresaService horarioEmpresaService;
+    private final AuditoriaAsistencia auditoria;
     private final ExcepcionDescanso excepcionDescanso;
 
     public AsistenciaService(
@@ -34,6 +35,7 @@ public class AsistenciaService {
             TrabajadorRepository trabajadorRepository,
             AuthenticatedUserService authenticatedUserService,
             HorarioEmpresaService horarioEmpresaService,
+            AuditoriaAsistencia auditoria,
             ExcepcionDescanso excepcionDescanso
     ) {
         this.excepcionDescanso = excepcionDescanso;
@@ -41,6 +43,7 @@ public class AsistenciaService {
         this.trabajadorRepository = trabajadorRepository;
         this.authenticatedUserService = authenticatedUserService;
         this.horarioEmpresaService = horarioEmpresaService;
+        this.auditoria = auditoria;
     }
 
     @Transactional
@@ -68,6 +71,7 @@ public class AsistenciaService {
         aplicarDescansoSustitutorio(asistencia, request.getFechaDescansoSustitutorio());
 
         Asistencia asistenciaGuardada = asistenciaRepository.save(asistencia);
+        auditoria.creada(asistenciaGuardada);
 
         return convertirAResponse(asistenciaGuardada, trabajador);
     }
@@ -108,6 +112,7 @@ public class AsistenciaService {
     @Transactional
     public AsistenciaResponseDTO actualizar(Long id, AsistenciaRequestDTO request) {
         Asistencia asistencia = obtenerAsistenciaDeEmpresa(id);
+        AuditoriaAsistencia.Foto antes = AuditoriaAsistencia.Foto.de(asistencia);
 
         Trabajador trabajador = obtenerTrabajadorDeEmpresa(request);
 
@@ -132,6 +137,7 @@ public class AsistenciaService {
         aplicarDescansoSustitutorio(asistencia, request.getFechaDescansoSustitutorio());
 
         Asistencia asistenciaActualizada = asistenciaRepository.save(asistencia);
+        auditoria.editada(antes, asistenciaActualizada);
 
         return convertirAResponse(asistenciaActualizada, trabajador);
     }
@@ -228,6 +234,7 @@ public class AsistenciaService {
         Asistencia asistencia = obtenerAsistenciaDeEmpresa(id);
 
         asistenciaRepository.delete(asistencia);
+        auditoria.eliminada(AuditoriaAsistencia.Foto.de(asistencia), asistencia.getEmpresaId());
     }
 
     private Asistencia obtenerAsistenciaDeEmpresa(Long id) {
