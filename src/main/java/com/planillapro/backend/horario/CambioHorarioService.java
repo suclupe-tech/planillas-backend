@@ -7,12 +7,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.planillapro.backend.asistencia.AsistenciaService;
-import com.planillapro.backend.cumpleanos.CumpleanosService;
+import com.planillapro.backend.horario.HorarioEmpresaService.Vigencia;
 import com.planillapro.backend.horario.dto.HorarioEmpresaDTO;
 
 /**
- * Guardar el horario y, en la misma transacción, quitar los días libres a cambio que desde hoy caen
- * en un día de descanso. Va aparte porque AsistenciaService ya depende de HorarioEmpresaService.
+ * Cambiar el horario y, en la misma transacción, poner al día las asistencias de las fechas que cubre:
+ * recalcular sus horas y quitar los días libres a cambio que ahora caen en un día de descanso.
+ * Va aparte porque AsistenciaService ya depende de HorarioEmpresaService.
  */
 @Service
 public class CambioHorarioService {
@@ -27,13 +28,30 @@ public class CambioHorarioService {
 
     @Transactional
     public HorarioEmpresaDTO guardar(Long empresaId, HorarioEmpresaDTO request) {
-        return guardar(empresaId, request, LocalDate.now(CumpleanosService.ZONA_PERU));
+        return guardar(empresaId, request, HorarioEmpresaService.hoy());
     }
 
     @Transactional
     HorarioEmpresaDTO guardar(Long empresaId, HorarioEmpresaDTO request, LocalDate hoy) {
-        HorarioEmpresaDTO guardado = horarioEmpresaService.guardar(empresaId, request); // valida el acceso
-        List<String> quitados = asistenciaService.quitarDescansosQueCaenEnDescanso(empresaId, hoy);
-        return guardado.conDescansosQuitados(quitados);
+        Vigencia v = horarioEmpresaService.guardar(empresaId, request, hoy); // valida el acceso
+        return ponerAlDia(empresaId, v, hoy);
+    }
+
+    @Transactional
+    public HorarioEmpresaDTO cancelarProgramado(Long empresaId, LocalDate desde) {
+        return cancelarProgramado(empresaId, desde, HorarioEmpresaService.hoy());
+    }
+
+    @Transactional
+    HorarioEmpresaDTO cancelarProgramado(Long empresaId, LocalDate desde, LocalDate hoy) {
+        Vigencia v = horarioEmpresaService.cancelarProgramado(empresaId, desde, hoy); // valida el acceso
+        return ponerAlDia(empresaId, v, hoy);
+    }
+
+    private HorarioEmpresaDTO ponerAlDia(Long empresaId, Vigencia v, LocalDate hoy) {
+        int recalculadas = asistenciaService.recalcularRango(empresaId, v.desde(), v.hasta());
+        List<String> quitados = asistenciaService.quitarDescansosQueCaenEnDescanso(
+                empresaId, v.desde(), v.minimoEditable());
+        return horarioEmpresaService.obtener(empresaId, hoy).conResultado(quitados, recalculadas);
     }
 }

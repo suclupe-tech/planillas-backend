@@ -144,21 +144,7 @@ public class AsistenciaService {
      */
     @Transactional
     public int recalcularFecha(Long empresaId, LocalDate fecha) {
-        int cambiadas = 0;
-        for (Asistencia a : asistenciaRepository.findByEmpresaIdAndFechaBetweenOrderByFechaDesc(empresaId, fecha, fecha)) {
-            BigDecimal extraAntes = a.getHorasExtra();
-            BigDecimal descansoAntes = a.getHorasDescanso();
-
-            calcularHoras(a);
-            if (a.getHorasDescanso() == null || a.getHorasDescanso().signum() == 0) {
-                a.setFechaDescansoSustitutorio(null);
-            }
-
-            if (distinto(extraAntes, a.getHorasExtra()) || distinto(descansoAntes, a.getHorasDescanso())) {
-                asistenciaRepository.save(a);
-                cambiadas++;
-            }
-        }
+        int cambiadas = recalcularRango(empresaId, fecha, fecha);
         // Si la fecha pasó a ser feriado, ya no sirve como día libre a cambio: ese día descansaba igual.
         // Se quita y el trabajo compensado vuelve a pagarse con la sobretasa del 100 %.
         if (horarioEmpresaService.diaDe(empresaId, fecha).horasJornada().signum() == 0) {
@@ -172,20 +158,52 @@ public class AsistenciaService {
     }
 
     /**
+     * Vuelve a calcular las horas de las asistencias de la empresa entre dos fechas (sin {@code hasta}: de
+     * {@code desde} en adelante), por ejemplo cuando cambia el horario que rige en esas fechas. Devuelve
+     * cuántas cambiaron. No valida acceso: lo llama quien ya lo validó.
+     */
+    @Transactional
+    public int recalcularRango(Long empresaId, LocalDate desde, LocalDate hasta) {
+        LocalDate fin = hasta != null ? hasta : FECHA_MAXIMA;
+        int cambiadas = 0;
+        for (Asistencia a : asistenciaRepository.findByEmpresaIdAndFechaBetweenOrderByFechaDesc(empresaId, desde, fin)) {
+            BigDecimal extraAntes = a.getHorasExtra();
+            BigDecimal descansoAntes = a.getHorasDescanso();
+            LocalDate libreAntes = a.getFechaDescansoSustitutorio();
+
+            calcularHoras(a);
+            if (a.getHorasDescanso() == null || a.getHorasDescanso().signum() == 0) {
+                a.setFechaDescansoSustitutorio(null);
+            }
+
+            if (distinto(extraAntes, a.getHorasExtra()) || distinto(descansoAntes, a.getHorasDescanso())
+                    || !java.util.Objects.equals(libreAntes, a.getFechaDescansoSustitutorio())) {
+                asistenciaRepository.save(a);
+                cambiadas++;
+            }
+        }
+        return cambiadas;
+    }
+
+    private static final LocalDate FECHA_MAXIMA = LocalDate.of(2999, 12, 31);
+
+    /**
      * Después de cambiar el horario: un día libre a cambio que ahora cae en un día de descanso ya no
      * compensa nada (ese día no se trabajaba igual). Se quita y el día trabajado vuelve a pagarse con
-     * la sobretasa del 100 %. Solo mira días libres desde {@code desde}: el horario no tiene fecha de
-     * vigencia, así que no se reescribe lo que ya pasó. No valida acceso: lo llama el cambio de horario.
+     * la sobretasa del 100 %. Solo mira días libres desde {@code desde} (cuando empieza a regir el cambio) y no
+     * toca días trabajados antes de {@code minimoEditable}: esos ya se pagaron en una planilla cerrada.
+     * No valida acceso: lo llama el cambio de horario.
      *
      * @return una línea por cada día libre quitado, para avisar a quien cambió el horario
      */
     @Transactional
-    public List<String> quitarDescansosQueCaenEnDescanso(Long empresaId, LocalDate desde) {
+    public List<String> quitarDescansosQueCaenEnDescanso(Long empresaId, LocalDate desde, LocalDate minimoEditable) {
         List<String> quitados = new java.util.ArrayList<>();
         for (Asistencia a : asistenciaRepository
                 .findByEmpresaIdAndFechaDescansoSustitutorioGreaterThanEqualOrderByFechaDescansoSustitutorio(empresaId, desde)) {
             LocalDate libre = a.getFechaDescansoSustitutorio();
-            if (horarioEmpresaService.diaDe(empresaId, libre).horasJornada().signum() > 0) {
+            if (a.getFecha().isBefore(minimoEditable)
+                    || horarioEmpresaService.diaDe(empresaId, libre).horasJornada().signum() > 0) {
                 continue;
             }
             String nombre = trabajadorRepository.findById(a.getTrabajadorId())

@@ -106,7 +106,6 @@ Lo que **no** resuelve todavía, a propósito o por alcance:
 - **Los límites de intentos viven en memoria.** El login se bloquea tras 10 fallos por cuenta o 30 por IP en 15 minutos, y el cambio de contraseña tras 5 fallos. Esos contadores se pierden con cada reinicio o despliegue y, con más de una instancia del backend, cada una cuenta por separado. Para varias instancias habría que llevarlos a Redis o a la base de datos.
 - **La IP del cliente sale de las cabeceras del proxy** (`CF-Connecting-IP` o `X-Forwarded-For`). Detrás de Render son confiables; si el backend se expusiera sin proxy, se podrían falsificar y el límite por IP se eludiría (el límite por cuenta seguiría funcionando).
 - **La auditoría no es a prueba de manipulación:** quien tenga acceso directo a la base de datos puede borrar registros.
-- **El horario de la empresa no tiene fecha de vigencia:** un cambio de horario vale desde hoy; si se edita una asistencia antigua, sus horas se recalculan con el horario actual.
 - **La demo se reinicia en cada arranque:** todo lo que un visitante cambie desaparece, a propósito.
 
 ## API
