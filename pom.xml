@@ -111,6 +111,14 @@
 
 	<build>
 		<plugins>
+			<!-- Las pruebas corren en hora de Perú, igual que la aplicación (ver ZonaHoraria). -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<argLine>-Duser.timezone=America/Lima</argLine>
+				</configuration>
+			</plugin>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
