@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.planillapro.backend.asistencia.Asistencia;
 import com.planillapro.backend.asistencia.AsistenciaRepository;
+import com.planillapro.backend.horario.HorarioEmpresaService;
 import com.planillapro.backend.concepto.ConceptoPlanillaRepository;
 import com.planillapro.backend.cumpleanos.CumpleanosService;
 import com.planillapro.backend.empresa.Empresa;
@@ -251,7 +252,8 @@ public class DatosDemo implements ApplicationRunner {
         horasExtra(empresa, marco, "2026-11-20", "1.5");
         // Marco trabajó el domingo 15/11 de 8:00 a 13:00: se paga aparte, al 100 %.
         trabajoDescanso(empresa, marco, "2026-11-15");
-        // Jorge trabajó el feriado del 08/12 (Inmaculada Concepción): también va al 100 %.
+        // Jorge trabajó 5 h el feriado del 08/12 (Inmaculada Concepción), de 8:00 a 14:00 con 1 h de
+        // refrigerio: también va al 100 %.
         trabajoDescanso(empresa, jorge, "2026-12-08");
         // Lucía trabajó el domingo 29/11 y descansó el miércoles 25/11 de esa misma semana: no lleva recargo.
         Asistencia compensada = trabajoDescanso(empresa, lucia, "2026-11-29");
@@ -361,13 +363,19 @@ public class DatosDemo implements ApplicationRunner {
         asistencias.save(a);
     }
 
+    /**
+     * 5 horas en un día de descanso o feriado. El domingo no tiene refrigerio en el horario por defecto, pero
+     * un feriado entre semana conserva el refrigerio de ese día (60 min): ahí se sale una hora más tarde para
+     * que las horas guardadas coincidan con las que calcula el sistema al editar o recalcular.
+     */
     private Asistencia trabajoDescanso(Empresa empresa, Trabajador t, String fecha) {
         Asistencia a = new Asistencia();
         a.setEmpresaId(empresa.getId());
         a.setTrabajadorId(t.getId());
         a.setFecha(LocalDate.parse(fecha));
         a.setHoraEntrada(LocalTime.of(8, 0));
-        a.setHoraSalida(LocalTime.of(13, 0));
+        int refrigerio = HorarioEmpresaService.diaPorDefecto(a.getFecha().getDayOfWeek().getValue()).minutosRefrigerio();
+        a.setHoraSalida(LocalTime.of(13, 0).plusMinutes(refrigerio));
         a.setHorasTrabajadas(new BigDecimal("5"));
         a.setHorasExtra(BigDecimal.ZERO);
         a.setHorasDescanso(new BigDecimal("5"));

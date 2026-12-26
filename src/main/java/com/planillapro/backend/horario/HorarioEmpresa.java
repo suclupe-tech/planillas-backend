@@ -5,8 +5,9 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
-/** Jornada y refrigerio de un día de la semana para una empresa. */
+/** Jornada y refrigerio de un día de la semana para una empresa, en la versión del horario que rige desde {@code vigenteDesde}. */
 @Getter
 @Setter
 @Entity
@@ -21,6 +22,10 @@ public class HorarioEmpresa {
     private Long empresaId;
 
     /** 1 = lunes ... 7 = domingo (ISO, igual que DayOfWeek). */
+    /** Primer día en que rige esta versión del horario; {@link HorarioEmpresaService#INICIO} = desde el inicio. */
+    @Column(name = "vigente_desde", nullable = false)
+    private LocalDate vigenteDesde;
+
     @Column(name = "dia_semana", nullable = false)
     private Short diaSemana;
 

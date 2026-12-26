@@ -26,7 +26,7 @@ import com.planillapro.backend.trabajador.TrabajadorRepository;
 
 /**
  * Si la empresa cambia su horario y el día libre a cambio de un domingo trabajado pasa a ser día de
- * descanso, ya no compensa nada: se quita y se avisa. Lo que ya pasó no se toca.
+ * descanso, ya no compensa nada: se quita y se avisa. Lo anterior a la vigencia del cambio no se toca.
  */
 @SpringBootTest
 @Transactional
@@ -67,6 +67,8 @@ class CambioHorarioIntegracionTest {
         domingo.setEmpresaId(empresa.getId());
         domingo.setTrabajadorId(t.getId());
         domingo.setFecha(DOMINGO);
+        domingo.setHoraEntrada(java.time.LocalTime.of(8, 0));
+        domingo.setHoraSalida(java.time.LocalTime.of(13, 0));
         domingo.setHorasTrabajadas(new BigDecimal("5"));
         domingo.setHorasExtra(BigDecimal.ZERO);
         domingo.setHorasDescanso(new BigDecimal("5"));
@@ -76,7 +78,7 @@ class CambioHorarioIntegracionTest {
     }
 
     /** Lunes a sábado 8 h y domingo descanso, salvo los días indicados, que pasan a descanso. */
-    private static HorarioEmpresaDTO horarioConDescanso(int... diasDeDescanso) {
+    private static HorarioEmpresaDTO horarioConDescanso(LocalDate desde, int... diasDeDescanso) {
         List<DiaHorarioDTO> dias = new ArrayList<>();
         for (int d = 1; d <= 7; d++) {
             boolean descanso = d == 7;
@@ -85,7 +87,7 @@ class CambioHorarioIntegracionTest {
             }
             dias.add(new DiaHorarioDTO(d, descanso ? BigDecimal.ZERO : new BigDecimal("8"), descanso ? 0 : 60));
         }
-        return new HorarioEmpresaDTO(dias, null, null, null);
+        return HorarioEmpresaDTO.pedido(dias, desde);
     }
 
     private LocalDate diaLibre() {
@@ -94,7 +96,7 @@ class CambioHorarioIntegracionTest {
 
     @Test
     void siElDiaLibrePasaASerDescansoSeQuitaYSeAvisa() {
-        HorarioEmpresaDTO r = cambioHorario.guardar(empresa.getId(), horarioConDescanso(3), LocalDate.of(2026, 11, 10));
+        HorarioEmpresaDTO r = cambioHorario.guardar(empresa.getId(), horarioConDescanso(LocalDate.of(2026, 11, 10), 3), LocalDate.of(2026, 11, 10));
 
         assertThat(diaLibre()).isNull();
         assertThat(r.descansosQuitados()).singleElement().asString()
@@ -103,7 +105,7 @@ class CambioHorarioIntegracionTest {
 
     @Test
     void siElDiaLibreSigueSiendoLaborableNoCambiaNada() {
-        HorarioEmpresaDTO r = cambioHorario.guardar(empresa.getId(), horarioConDescanso(6), LocalDate.of(2026, 11, 10));
+        HorarioEmpresaDTO r = cambioHorario.guardar(empresa.getId(), horarioConDescanso(LocalDate.of(2026, 11, 10), 6), LocalDate.of(2026, 11, 10));
 
         assertThat(diaLibre()).isEqualTo(MIERCOLES);
         assertThat(r.descansosQuitados()).isEmpty();
@@ -111,8 +113,8 @@ class CambioHorarioIntegracionTest {
 
     @Test
     void unDiaLibreQueYaPasoNoSeReescribe() {
-        // El cambio se hace el 12: el miércoles 11 ya pasó con el horario de entonces.
-        HorarioEmpresaDTO r = cambioHorario.guardar(empresa.getId(), horarioConDescanso(3), LocalDate.of(2026, 11, 12));
+        // El cambio rige desde el 12: el miércoles 11 se rige por el horario de entonces.
+        HorarioEmpresaDTO r = cambioHorario.guardar(empresa.getId(), horarioConDescanso(LocalDate.of(2026, 11, 12), 3), LocalDate.of(2026, 11, 12));
 
         assertThat(diaLibre()).isEqualTo(MIERCOLES);
         assertThat(r.descansosQuitados()).isEmpty();

@@ -149,8 +149,9 @@ Permisos:
 ### Horario semanal
 
 ```http
-GET /api/empresas/{id}/horario
-PUT /api/empresas/{id}/horario
+GET    /api/empresas/{id}/horario
+PUT    /api/empresas/{id}/horario
+DELETE /api/empresas/{id}/horario/versiones/{vigenteDesde}
 ```
 
 Jornada (horas) y refrigerio (minutos) de cada día, de lunes (1) a domingo (7).
@@ -167,13 +168,31 @@ lunes a sábado 8 h con 60 min de refrigerio y domingo de descanso.
 }
 ```
 
-(el PUT exige los 7 días). La respuesta agrega `horasSemanales`, `personalizado`
-y `advertencia` cuando la suma pasa de 48 horas.
+(el PUT exige los 7 días).
 
-Al guardar, si un día libre a cambio (`fechaDescansoSustitutorio`) **de hoy en adelante** cae en un día que
-el nuevo horario deja como descanso, se quita (ya no compensa nada) y el día trabajado vuelve a pagarse con
-la sobretasa del 100 %. La respuesta lo lista en `descansosQuitados`. Los días libres pasados no se tocan:
-el horario no tiene fecha de vigencia, así que se asume que el cambio vale desde hoy.
+**Historial con fecha de vigencia.** Cada cambio es una versión que rige desde `vigenteDesde`, y cada
+asistencia se calcula con la versión que regía en su fecha: editar una asistencia antigua no usa el
+horario de hoy.
+
+- Sin `vigenteDesde`, el cambio rige desde hoy. El primer horario de la empresa rige desde lo más antiguo
+  posible, para que también valga en las asistencias ya registradas o importadas.
+- Se puede poner una fecha pasada, pero no dentro de una planilla cerrada: sus horas ya se pagaron con el
+  horario de entonces. `vigenciaMinima` indica el primer día permitido (null = sin límite).
+- Se puede programar un cambio hasta con 12 meses de anticipación. Mientras no empiece se cancela con el
+  `DELETE`; uno que ya empezó se corrige guardando otra versión.
+- Guardar de nuevo con la misma fecha reemplaza esa versión.
+
+La respuesta trae el horario que rige hoy (`dias`, `horasSemanales`, `vigenteDesde`, donde null = desde el
+inicio), `personalizado`, `advertencia` cuando la suma pasa de 48 horas, `hoy` (la fecha en Perú, para no depender
+de la zona horaria del navegador) y `versiones`: el historial con
+`vigenteDesde`, `vigenteHasta`, `estado` (`ANTERIOR`, `VIGENTE` o `PROGRAMADO`), `porDefecto`, `horasSemanales`
+y `dias`.
+
+Al guardar o cancelar, las asistencias de las fechas que cubre esa versión se recalculan
+(`asistenciasRecalculadas` dice cuántas cambiaron). Si ya se calculó la planilla abierta de esas fechas,
+hay que volver a calcularla. Además, si un día libre a cambio (`fechaDescansoSustitutorio`) desde la vigencia
+cae en un día que el nuevo horario deja como descanso, se quita (ya no compensa nada) y el día trabajado
+vuelve a pagarse con la sobretasa del 100 %. La respuesta lo lista en `descansosQuitados`.
 
 Las horas extra de asistencia se calculan con este horario: horas trabajadas
 (salida − entrada − refrigerio del día) menos la jornada de ese día. Lo trabajado
