@@ -1,5 +1,6 @@
 package com.planillapro.backend.vacacion;
 
+import com.planillapro.backend.periodo.PlanillasDesactualizadas;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -33,14 +34,17 @@ public class VacacionService {
     private final TrabajadorRepository trabajadorRepository;
     private final PeriodoPlanillaRepository periodoPlanillaRepository;
     private final AuthenticatedUserService authenticatedUserService;
+    private final PlanillasDesactualizadas planillas;
 
     public VacacionService(
             VacacionRepository vacacionRepository,
             AcumulacionVacacionesRepository acumulacionRepository,
             TrabajadorRepository trabajadorRepository,
             PeriodoPlanillaRepository periodoPlanillaRepository,
-            AuthenticatedUserService authenticatedUserService
+            AuthenticatedUserService authenticatedUserService,
+            PlanillasDesactualizadas planillas
     ) {
+        this.planillas = planillas;
         this.vacacionRepository = vacacionRepository;
         this.acumulacionRepository = acumulacionRepository;
         this.trabajadorRepository = trabajadorRepository;
@@ -133,7 +137,10 @@ public class VacacionService {
             throw new BusinessException(errorFraccion);
         }
 
-        return convertir(vacacionRepository.save(vacacion));
+        Vacacion guardada = vacacionRepository.save(vacacion);
+        planillas.marcar(guardada.getEmpresaId(), trabajadorId, guardada.getFechaInicio(), guardada.getFechaFin(),
+                "se registraron vacaciones " + PlanillasDesactualizadas.rango(guardada.getFechaInicio(), guardada.getFechaFin()));
+        return convertir(guardada);
     }
 
     @Transactional
@@ -145,6 +152,8 @@ public class VacacionService {
 
         validarSinPlanillaCerrada(trabajador, vacacion.getFechaInicio(), vacacion.getFechaFin());
         vacacionRepository.delete(vacacion);
+        planillas.marcar(trabajador.getEmpresa().getId(), trabajadorId, vacacion.getFechaInicio(), vacacion.getFechaFin(),
+                "se eliminaron vacaciones " + PlanillasDesactualizadas.rango(vacacion.getFechaInicio(), vacacion.getFechaFin()));
     }
 
     /**

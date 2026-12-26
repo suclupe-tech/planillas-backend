@@ -145,6 +145,10 @@ public class PeriodoPlanillaService {
         if ("CERRADO".equals(periodo.getEstado())) {
             throw new BusinessException("El periodo de planilla ya se encuentra cerrado");
         }
+        if (periodo.getDesactualizadaDesde() != null) {
+            throw new BusinessException(PlanillasDesactualizadas.avisoAlCerrar(
+                    periodo.getCambiosPendientes(), periodo.getUltimoCambio()));
+        }
 
         periodo.setEstado("CERRADO");
 
@@ -192,6 +196,9 @@ public class PeriodoPlanillaService {
         response.setFechaFin(periodo.getFechaFin());
 
         response.setEstado(periodo.getEstado());
+        response.setDesactualizadaDesde(periodo.getDesactualizadaDesde());
+        response.setCambiosPendientes(periodo.getCambiosPendientes() == null ? 0 : periodo.getCambiosPendientes());
+        response.setUltimoCambio(periodo.getUltimoCambio());
 
         response.setCreatedAt(periodo.getCreatedAt());
         response.setUpdatedAt(periodo.getUpdatedAt());

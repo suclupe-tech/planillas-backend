@@ -1,5 +1,6 @@
 package com.planillapro.backend.planilla;
 
+import com.planillapro.backend.periodo.PlanillasDesactualizadas;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
@@ -45,6 +46,7 @@ public class DetallePlanillaService {
     private final GeneradorMensual generadorMensual;
     private final GeneradorBasico generadorBasico;
     private final Map<String, GeneradorPlanilla> generadores;
+    private final PlanillasDesactualizadas planillasDesactualizadas;
 
     public DetallePlanillaService(
             DetallePlanillaRepository detallePlanillaRepository,
@@ -55,8 +57,10 @@ public class DetallePlanillaService {
             AuditoriaPlanillaService auditoriaPlanillaService,
             GeneradorMensual generadorMensual,
             GeneradorBasico generadorBasico,
-            List<GeneradorPlanilla> generadores
+            List<GeneradorPlanilla> generadores,
+            PlanillasDesactualizadas planillasDesactualizadas
     ) {
+        this.planillasDesactualizadas = planillasDesactualizadas;
         this.detallePlanillaRepository = detallePlanillaRepository;
         this.periodoPlanillaRepository = periodoPlanillaRepository;
         this.trabajadorRepository = trabajadorRepository;
@@ -393,7 +397,14 @@ public class DetallePlanillaService {
         }
 
         String tipo = periodo.getTipo() == null ? "" : periodo.getTipo().toUpperCase(Locale.ROOT);
+        boolean mensual = TipoPlanilla.MENSUAL.equals(tipo);
+        String antes = mensual ? planillasDesactualizadas.huella(periodoPlanillaId) : null;
         generadores.getOrDefault(tipo, generadorBasico).generar(periodo);
+        detallePlanillaRepository.flush();
+        planillasDesactualizadas.limpiar(periodo.getId()); // quedó con los datos actuales
+        if (mensual && !antes.equals(planillasDesactualizadas.huella(periodoPlanillaId))) {
+            planillasDesactualizadas.mensualRecalculada(periodo);
+        }
 
         return calcularResumenPeriodo(periodoPlanillaId);
     }

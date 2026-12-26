@@ -361,6 +361,15 @@ Reglas:
 
 - Una planilla cerrada no permite crear, actualizar ni eliminar detalles.
 - Al cerrar una planilla se registra auditoría.
+- **Planilla desactualizada** (V41): si después de calcular una planilla abierta cambia algo de sus fechas, la
+  respuesta trae `desactualizadaDesde`, `cambiosPendientes` y `ultimoCambio` (por ejemplo, "se editó una asistencia
+  del 10/11/2026"), y **cerrarla responde 400** hasta volver a calcularla. Qué marca qué:
+  - asistencias (crear, editar si algo cambió, eliminar), importación de Zlink, horario (si cambian los días),
+    feriados y vacaciones → la mensual y la liquidación de esas fechas;
+  - datos de pago, ingreso, baja o reactivación de un trabajador → todas las planillas de sus fechas;
+  - recalcular una mensual **con otros montos** → la gratificación, la CTS y la liquidación que la usan
+    (recalcularla con los mismos montos no marca nada).
+  - Las liquidaciones de otro trabajador no se marcan. Las cerradas y las que aún no se calcularon, tampoco.
 
 ---
 

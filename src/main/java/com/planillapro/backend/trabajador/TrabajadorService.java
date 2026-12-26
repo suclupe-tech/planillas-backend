@@ -1,5 +1,6 @@
 package com.planillapro.backend.trabajador;
 
+import com.planillapro.backend.periodo.PlanillasDesactualizadas;
 import com.planillapro.backend.shared.exception.BusinessException;
 import com.planillapro.backend.empresa.Empresa;
 import com.planillapro.backend.empresa.EmpresaRepository;
@@ -29,6 +30,7 @@ public class TrabajadorService {
     private final OcupacionSunatRepository ocupacionSunatRepository;
     private final AuditoriaPlanillaService auditoria;
     private final DetallePlanillaRepository detallePlanillaRepository;
+    private final PlanillasDesactualizadas planillas;
 
     /** Acción de auditoría cuando cambia algo que afecta el pago del trabajador. */
     public static final String ACCION_DATOS_PAGO = "CAMBIAR_DATOS_PAGO";
@@ -41,8 +43,10 @@ public class TrabajadorService {
             AuthenticatedUserService authenticatedUserService,
             OcupacionSunatRepository ocupacionSunatRepository,
             AuditoriaPlanillaService auditoria,
-            DetallePlanillaRepository detallePlanillaRepository
+            DetallePlanillaRepository detallePlanillaRepository,
+            PlanillasDesactualizadas planillas
     ) {
+        this.planillas = planillas;
         this.auditoria = auditoria;
         this.detallePlanillaRepository = detallePlanillaRepository;
         this.trabajadorRepository = trabajadorRepository;
@@ -95,6 +99,8 @@ public class TrabajadorService {
             auditoria.registrar(empresa, null, trabajadorGuardado, null, ACCION_DATOS_PAGO,
                     recortar("Al registrarlo: " + excepciones));
         }
+        planillas.marcarTodas(empresa.getId(), trabajadorGuardado.getId(), trabajadorGuardado.getFechaIngreso(), null,
+                "se registró a " + nombre(trabajadorGuardado));
 
         return convertirAResponse(trabajadorGuardado);
     }
@@ -195,6 +201,8 @@ public class TrabajadorService {
         if (!cambios.isEmpty()) {
             auditoria.registrar(trabajadorActualizado.getEmpresa(), null, trabajadorActualizado, null,
                     ACCION_DATOS_PAGO, recortar(cambios));
+            planillas.marcarTodas(trabajadorActualizado.getEmpresa().getId(), trabajadorActualizado.getId(), null, null,
+                    "cambiaron los datos de pago de " + nombre(trabajadorActualizado));
         }
 
         return convertirAResponse(trabajadorActualizado);
@@ -217,6 +225,10 @@ public class TrabajadorService {
     }
 
     /** La descripción de la auditoría admite 500 caracteres. */
+    private static String nombre(Trabajador t) {
+        return t.getNombres() + " " + t.getApellidos();
+    }
+
     private static String recortar(String texto) {
         return texto.length() <= 500 ? texto : texto.substring(0, 499) + "…";
     }
@@ -241,6 +253,8 @@ public class TrabajadorService {
                 "Cese: " + DatosPago.fecha(fechaCese)
                         + (ceseAnterior != null && !ceseAnterior.equals(fechaCese)
                         ? " (antes: " + DatosPago.fecha(ceseAnterior) + ")" : ""));
+        planillas.marcarTodas(trabajadorActualizado.getEmpresa().getId(), trabajadorActualizado.getId(), fechaCese, null,
+                "se dio de baja a " + nombre(trabajadorActualizado));
 
         return convertirAResponse(trabajadorActualizado);
     }
@@ -263,6 +277,8 @@ public class TrabajadorService {
 
         auditoria.registrar(trabajadorActualizado.getEmpresa(), null, trabajadorActualizado, null, ACCION_REACTIVAR,
                 "Se quitó el cese (" + DatosPago.fecha(ceseAnterior) + ")");
+        planillas.marcarTodas(trabajadorActualizado.getEmpresa().getId(), trabajadorActualizado.getId(), ceseAnterior, null,
+                "se reactivó a " + nombre(trabajadorActualizado));
 
         return convertirAResponse(trabajadorActualizado);
     }

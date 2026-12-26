@@ -52,6 +52,9 @@ class TrabajadorServiceTest {
     @Mock
     private com.planillapro.backend.planilla.DetallePlanillaRepository detallePlanillaRepository;
 
+    @Mock
+    private com.planillapro.backend.periodo.PlanillasDesactualizadas planillasDesactualizadas;
+
     @InjectMocks
     private TrabajadorService trabajadorService;
 

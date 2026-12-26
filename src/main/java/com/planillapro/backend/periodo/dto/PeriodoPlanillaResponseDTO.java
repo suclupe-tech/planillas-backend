@@ -23,6 +23,11 @@ public class PeriodoPlanillaResponseDTO {
 
     private String estado;
 
+    /** Si cambió algo después de generarla: desde cuándo, cuántos cambios y el último. */
+    private LocalDateTime desactualizadaDesde;
+    private int cambiosPendientes;
+    private String ultimoCambio;
+
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

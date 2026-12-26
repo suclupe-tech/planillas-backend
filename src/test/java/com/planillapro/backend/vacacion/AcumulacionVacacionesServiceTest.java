@@ -40,6 +40,9 @@ class AcumulacionVacacionesServiceTest {
     @Mock private PeriodoPlanillaRepository periodoPlanillaRepository;
     @Mock private AuthenticatedUserService authenticatedUserService;
 
+    @Mock
+    private com.planillapro.backend.periodo.PlanillasDesactualizadas planillasDesactualizadas;
+
     @InjectMocks
     private VacacionService service;
 
