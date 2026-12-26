@@ -107,8 +107,7 @@ Lo que **no** resuelve todavía, a propósito o por alcance:
 - **La IP del cliente sale de las cabeceras del proxy** (`CF-Connecting-IP` o `X-Forwarded-For`). Detrás de Render son confiables; si el backend se expusiera sin proxy, se podrían falsificar y el límite por IP se eludiría (el límite por cuenta seguiría funcionando).
 - **La auditoría no es a prueba de manipulación:** quien tenga acceso directo a la base de datos puede borrar registros.
 - **La demo se reinicia en cada arranque:** todo lo que un visitante cambie desaparece, a propósito.
-- **Los ids de otra empresa responden 403** (por ejemplo `/api/trabajadores/{id}`). Los ids son correlativos, así que confirmar que uno existe no revela nada útil. Los conceptos por código sí responden 404, igual que uno inexistente, porque el código (`BONO_GERENCIA`) diría qué usa otra empresa.
-- **Los códigos de concepto son únicos entre todas las empresas:** si otra empresa ya creó "Bono gerencia", el tuyo recibe `BONO_GERENCIA_2`, y eso deja ver que el nombre ya se usa. Corregirlo exige códigos únicos por empresa en la base (el cálculo de planillas busca conceptos del sistema por código).
+- **Los ids de otra empresa responden 403** (por ejemplo `/api/trabajadores/{id}`). Los ids son correlativos, así que confirmar que uno existe no revela nada útil. Los conceptos por código sí responden 404, igual que uno inexistente, porque el código (`E3_BONO_GERENCIA`: empresa y nombre) diría qué usa otra empresa.
 
 ## API
 
