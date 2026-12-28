@@ -102,6 +102,17 @@ public class ConceptoPlanillaService {
         String nombre = request.getNombre().trim();
         validarNombreLibre(concepto.getEmpresaId(), nombre, concepto.getId());
         String antes = comoSeCalcula(concepto);
+        // Primero sobre una copia: si el cambio se rechaza, el concepto no queda modificado.
+        ConceptoPlanilla propuesto = new ConceptoPlanilla();
+        aplicar(propuesto, request, nombre);
+        if (!antes.equals(comoSeCalcula(propuesto))
+                || !java.util.Objects.equals(concepto.getCodigoPlame(), propuesto.getCodigoPlame())) {
+            conceptoPlanillaRepository.planillaCerradaQueLoUsa(concepto.getId()).ifPresent(cerrada -> {
+                throw new BusinessException("Este concepto ya se usó en una planilla cerrada (" + cerrada + "). Cambiar si es"
+                        + " remunerativo, variable, afecto a quinta o su código PLAME alteraría lo que esa planilla"
+                        + " declara a AFPnet y PLAME. Crea un concepto nuevo y desactiva este.");
+            });
+        }
         aplicar(concepto, request, nombre);
         ConceptoPlanilla guardado = conceptoPlanillaRepository.save(concepto);
         String despues = comoSeCalcula(guardado);
@@ -112,7 +123,10 @@ public class ConceptoPlanillaService {
         return convertirAResponse(guardado);
     }
 
-    /** Lo que el cálculo lee del concepto; el nombre, la descripción y el código PLAME no cambian montos. */
+    /**
+     * Lo que el cálculo lee del concepto; el nombre, la descripción y el código PLAME no cambian montos.
+     * El código PLAME sí cambia lo que se declara, por eso se bloquea junto con esto si hay planillas cerradas.
+     */
     private static String comoSeCalcula(ConceptoPlanilla c) {
         return (Boolean.TRUE.equals(c.getEsRemunerativo()) ? "remunerativo" : "no remunerativo")
                 + (Boolean.TRUE.equals(c.getEsVariable()) ? ", variable" : "")

@@ -328,6 +328,9 @@ GET /api/conceptos-planilla/codigo/{codigo}
 ```
 
 - Un concepto de otra empresa (por id o por código) responde **404**, igual que uno que no existe.
+- Si un concepto propio ya se usó en una planilla **cerrada**, editarlo responde **400** cuando cambia si es remunerativo,
+  variable, afecto a quinta o su código PLAME: eso alteraría lo que esa planilla declara a AFPnet y PLAME. El nombre y la
+  descripción sí se pueden cambiar. Para otro tratamiento, se crea un concepto nuevo y se desactiva el anterior.
 
 Conceptos principales:
 

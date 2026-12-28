@@ -309,4 +309,23 @@ class PlanillaDesactualizadaIntegracionTest {
         vacaciones.eliminarAcumulacion(trabajador.getId(), id);
         assertThat(estado()).containsExactly(2, "se eliminó la acumulación de vacaciones del año 1");
     }
+
+    @Test
+    void unConceptoUsadoEnUnaPlanillaCerradaNoCambiaLoQueDeclaraPeroSiSuNombre() {
+        Long bonoId = conceptos.crear(empresa.getId(), bono(true, null)).getId();
+        PeriodoPlanilla octubre = periodo("Mensual 2026-10", "MENSUAL", LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31));
+        conDetalle(octubre, bonoId);
+        jdbc.update("UPDATE periodo_planilla SET estado = 'CERRADO' WHERE id = ?", octubre.getId());
+
+        assertThatThrownBy(() -> conceptos.actualizar(bonoId, bono(false, null)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageStartingWith("Este concepto ya se usó en una planilla cerrada (Mensual 2026-10).");
+        ConceptoPlanillaRequestDTO plame = bono(true, null);
+        plame.setCodigoPlame("0917");
+        assertThatThrownBy(() -> conceptos.actualizar(bonoId, plame)).hasMessageStartingWith("Este concepto ya se usó");
+
+        assertThat(conceptos.actualizar(bonoId, bonoConNombre("Bono renombrado")).getNombre()).isEqualTo("Bono renombrado");
+        em.flush();
+        assertThat(jdbc.queryForObject("SELECT es_remunerativo FROM concepto_planilla WHERE id = ?", Boolean.class, bonoId)).isTrue();
+    }
 }
