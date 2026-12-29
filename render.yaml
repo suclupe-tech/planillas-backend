@@ -23,3 +23,7 @@ services:
         sync: false # URL del frontend, p. ej. https://planillapro.onrender.com
       - key: DEMO_PASSWORD
         sync: false # contraseña del usuario demo (mínimo 10 caracteres)
+      - key: BREVO_API_KEY
+        sync: false # opcional: clave de la API de Brevo para los avisos de vencimiento por correo
+      - key: CORREO_REMITENTE
+        sync: false # opcional: email remitente verificado en Brevo
