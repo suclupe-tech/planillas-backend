@@ -9,6 +9,7 @@ import com.planillapro.backend.rol.RolRepository;
 import com.planillapro.backend.security.AuthenticatedUserService;
 import com.planillapro.backend.shared.exception.BusinessException;
 import com.planillapro.backend.shared.exception.ResourceNotFoundException;
+import com.planillapro.backend.suscripcion.Suscripcion;
 import com.planillapro.backend.trabajador.TrabajadorRepository;
 import com.planillapro.backend.usuario.Usuario;
 import com.planillapro.backend.usuario.UsuarioRepository;
@@ -19,6 +20,7 @@ import com.planillapro.backend.cuenta.PoliticaPassword;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 
@@ -38,6 +40,7 @@ public class PlataformaService {
     private final RolRepository rolRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticatedUserService authenticatedUserService;
+    private final Suscripcion suscripcion;
     private final int maxEmpresas;
     private final List<String> rucsProtegidos;
 
@@ -47,6 +50,7 @@ public class PlataformaService {
                              RolRepository rolRepository,
                              PasswordEncoder passwordEncoder,
                              AuthenticatedUserService authenticatedUserService,
+                             Suscripcion suscripcion,
                              @Value("${app.plataforma.max-empresas:0}") int maxEmpresas,
                              @Value("${app.plataforma.rucs-protegidos:}") List<String> rucsProtegidos) {
         this.empresaRepository = empresaRepository;
@@ -55,6 +59,7 @@ public class PlataformaService {
         this.rolRepository = rolRepository;
         this.passwordEncoder = passwordEncoder;
         this.authenticatedUserService = authenticatedUserService;
+        this.suscripcion = suscripcion;
         this.maxEmpresas = maxEmpresas;
         this.rucsProtegidos = rucsProtegidos;
     }
@@ -90,6 +95,8 @@ public class PlataformaService {
         empresa.setNombreComercial(vacioANull(request.nombreComercial()));
         empresa.setRegimenLaboral(request.regimenLaboral());
         empresa.setEstado("ACTIVA");
+        // Empieza con un periodo de prueba; luego el operador registra cada pago.
+        empresa.setPagadoHasta(suscripcion.finDePrueba());
         empresa = empresaRepository.save(empresa);
 
         Usuario admin = new Usuario();
@@ -127,6 +134,22 @@ public class PlataformaService {
         return convertir(empresaRepository.save(empresa));
     }
 
+    /** Registra un pago: la empresa queda pagada hasta la fecha indicada (null = sin control de pago). */
+    @Transactional
+    public EmpresaClienteDTO registrarPago(Long id, LocalDate pagadoHasta) {
+        Empresa empresa = empresaRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Empresa no encontrada"));
+        if (empresa.getId().equals(authenticatedUserService.obtenerEmpresaIdActual())) {
+            throw new BusinessException("La empresa de la plataforma no tiene suscripción");
+        }
+        if (rucsProtegidos.contains(empresa.getRuc())) {
+            throw new BusinessException("Esta empresa está protegida y no tiene control de pago"
+                    + " (es la empresa que usan los visitantes de la demo)");
+        }
+        empresa.setPagadoHasta(pagadoHasta);
+        return convertir(empresaRepository.save(empresa));
+    }
+
     private EmpresaClienteDTO convertir(Empresa e) {
         String adminEmail = usuarioRepository.findFirstByEmpresaIdAndRolNombreOrderByIdAsc(e.getId(), ADMIN_EMPRESA)
                 .map(Usuario::getEmail)
@@ -137,7 +160,9 @@ public class PlataformaService {
                 trabajadorRepository.countByEmpresaIdAndEstado(e.getId(), "ACTIVO"),
                 usuarioRepository.countByEmpresaId(e.getId()),
                 adminEmail,
-                rucsProtegidos.contains(e.getRuc()));
+                rucsProtegidos.contains(e.getRuc()),
+                e.getPagadoHasta(),
+                suscripcion.estado(e.getPagadoHasta()).name());
     }
 
     private static String vacioANull(String texto) {

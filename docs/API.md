@@ -102,6 +102,7 @@ Solo SUPER_ADMIN. La empresa del propio operador no aparece en la lista.
 GET   /api/plataforma/empresas
 POST  /api/plataforma/empresas
 PATCH /api/plataforma/empresas/{id}/estado
+PATCH /api/plataforma/empresas/{id}/pago
 ```
 
 `GET` devuelve `{ "empresas": [...], "maxEmpresas": 11 }` (`maxEmpresas` es `null` si no hay tope). Cada empresa trae RUC, razón social, régimen, estado, trabajadores activos, usuarios, email del primer administrador y `protegida`.
@@ -128,6 +129,35 @@ PATCH /api/plataforma/empresas/{id}/estado
 | `app.plataforma.max-empresas` (`PLATAFORMA_MAX_EMPRESAS`) | `0` (sin tope) | Máximo de empresas clientes |
 | `app.plataforma.rucs-protegidos` | vacío | RUCs que no se pueden suspender |
 | `app.plataforma.permitir-crear-super-admin` | `true` | `false` impide crear SUPER_ADMIN por la API |
+
+### Suscripción y corte por falta de pago
+
+Cada empresa tiene una fecha `pagadoHasta` (último día pagado). Una empresa nueva empieza con 30 días de prueba; el operador registra cada pago con `PATCH /api/plataforma/empresas/{id}/pago` y `{ "pagadoHasta": "2027-02-28" }` (`null` quita el control de pago). La empresa del operador, las protegidas y las que existían antes de esta función no tienen fecha y nunca vencen.
+
+El estado se calcula con la fecha de hoy en Lima:
+
+| Estado | Cuándo | Efecto |
+|---|---|---|
+| `SIN_CONTROL` | sin fecha | ninguno |
+| `AL_DIA` | faltan 7 días o más | ninguno |
+| `POR_VENCER` | faltan menos de 7 días | aviso en la aplicación |
+| `EN_GRACIA` | venció hace 5 días o menos | aviso; sigue con acceso completo |
+| `SOLO_LECTURA` | pasada la gracia | puede consultar y descargar todo; cualquier `POST/PUT/PATCH/DELETE` responde 403 `SUSCRIPCION_VENCIDA` (salvo cambiar la propia contraseña) |
+
+El corte nunca bloquea la consulta: el cliente debe poder ver y descargar sus planillas y boletas pasadas. Suspender la empresa por completo sigue siendo una decisión manual del operador. Al registrar el pago, el acceso se restablece en la siguiente petición, sin volver a iniciar sesión.
+
+`GET /api/suscripcion` (cualquier usuario autenticado) devuelve el estado de su empresa:
+
+```json
+{ "estado": "POR_VENCER", "pagadoHasta": "2027-01-18", "diasRestantes": 3,
+  "soloLecturaDesde": "2027-01-24", "mensaje": "Tu suscripción vence el 18/01/2027 (en 3 días). ..." }
+```
+
+| Propiedad | Default |
+|---|---|
+| `app.suscripcion.dias-aviso` | `7` |
+| `app.suscripcion.dias-gracia` | `5` |
+| `app.suscripcion.dias-prueba` | `30` |
 
 ---
 
