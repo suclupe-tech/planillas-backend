@@ -3,6 +3,7 @@ package com.planillapro.backend.plataforma;
 import com.planillapro.backend.empresa.Empresa;
 import com.planillapro.backend.empresa.EmpresaRepository;
 import com.planillapro.backend.plataforma.dto.AltaEmpresaRequestDTO;
+import com.planillapro.backend.plataforma.dto.EmpresaClienteDTO;
 import com.planillapro.backend.plataforma.dto.ResumenPlataformaDTO;
 import com.planillapro.backend.rol.Rol;
 import com.planillapro.backend.rol.RolRepository;
@@ -23,6 +24,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.util.List;
 import java.util.Optional;
 
+import com.planillapro.backend.suscripcion.Suscripcion;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -35,6 +41,8 @@ import static org.mockito.Mockito.when;
 class PlataformaServiceTest {
 
     private static final String RUC_PROTEGIDO = "20999888777";
+    private static final Suscripcion SUSCRIPCION = new Suscripcion(
+            Clock.fixed(Instant.parse("2027-01-15T17:00:00Z"), ZoneOffset.UTC), 7, 5, 30);
 
     @Mock private EmpresaRepository empresaRepository;
     @Mock private UsuarioRepository usuarioRepository;
@@ -53,7 +61,7 @@ class PlataformaServiceTest {
             return e;
         });
         return new PlataformaService(empresaRepository, usuarioRepository, trabajadorRepository, rolRepository,
-                passwordEncoder, authenticatedUserService, maxEmpresas, List.of(RUC_PROTEGIDO));
+                passwordEncoder, authenticatedUserService, SUSCRIPCION, maxEmpresas, List.of(RUC_PROTEGIDO));
     }
 
     @Test
@@ -86,6 +94,8 @@ class PlataformaServiceTest {
         assertThat(admin.getValue().getEmpresa().getId()).isEqualTo(5L);
         assertThat(admin.getValue().getEstado()).isEqualTo("ACTIVO");
         assertThat(admin.getValue().isDebeCambiarPassword()).as("el operador conoce su clave inicial").isTrue();
+        assertThat(admin.getValue().getEmpresa().getPagadoHasta()).as("30 días de prueba")
+                .isEqualTo(LocalDate.parse("2027-02-14"));
     }
 
     @Test
@@ -141,6 +151,35 @@ class PlataformaServiceTest {
 
         assertThat(servicio.cambiarEstado(2L, "SUSPENDIDA").estado()).isEqualTo("SUSPENDIDA");
         assertThat(servicio.cambiarEstado(2L, "ACTIVA").estado()).isEqualTo("ACTIVA");
+    }
+
+    @Test
+    void registrarUnPagoMueveLaFechaYRecalculaElEstado() {
+        PlataformaService servicio = servicio(0);
+        when(empresaRepository.findById(2L)).thenReturn(Optional.of(empresa(2L, "20111111111")));
+
+        EmpresaClienteDTO vencida = servicio.registrarPago(2L, LocalDate.parse("2027-01-01"));
+        assertThat(vencida.estadoSuscripcion()).isEqualTo("SOLO_LECTURA");
+
+        EmpresaClienteDTO pagada = servicio.registrarPago(2L, LocalDate.parse("2027-02-15"));
+        assertThat(pagada.pagadoHasta()).isEqualTo(LocalDate.parse("2027-02-15"));
+        assertThat(pagada.estadoSuscripcion()).isEqualTo("AL_DIA");
+
+        assertThat(servicio.registrarPago(2L, null).estadoSuscripcion()).isEqualTo("SIN_CONTROL");
+    }
+
+    @Test
+    void laPlataformaYLaDemoNoTienenControlDePago() {
+        PlataformaService servicio = servicio(0);
+        when(empresaRepository.findById(99L)).thenReturn(Optional.of(empresa(99L, "20999888700")));
+        when(empresaRepository.findById(1L)).thenReturn(Optional.of(empresa(1L, RUC_PROTEGIDO)));
+
+        assertThatThrownBy(() -> servicio.registrarPago(99L, LocalDate.parse("2027-01-01")))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> servicio.registrarPago(1L, LocalDate.parse("2027-01-01")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("protegida");
+        verify(empresaRepository, never()).save(any());
     }
 
     private AltaEmpresaRequestDTO alta() {

@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Getter
@@ -51,6 +52,10 @@ public class Empresa {
 
     @Column(name = "estado", nullable = false, length = 20)
     private String estado = "ACTIVA";
+
+    /** Último día pagado de la suscripción. null = sin control de pago. Ver Suscripcion. */
+    @Column(name = "pagado_hasta")
+    private LocalDate pagadoHasta;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
