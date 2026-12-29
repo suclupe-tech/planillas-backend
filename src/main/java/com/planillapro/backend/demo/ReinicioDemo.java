@@ -38,6 +38,7 @@ public final class ReinicioDemo {
             "DELETE FROM asistencias",
             "DELETE FROM periodo_planilla",
             "DELETE FROM horario_empresa",
+            "DELETE FROM aviso_suscripcion",
             "DELETE FROM usuario",
             "DELETE FROM trabajador",
             "DELETE FROM concepto_planilla WHERE empresa_id IS NOT NULL",

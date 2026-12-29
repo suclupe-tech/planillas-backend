@@ -159,6 +159,18 @@ El corte nunca bloquea la consulta: el cliente debe poder ver y descargar sus pl
 | `app.suscripcion.dias-gracia` | `5` |
 | `app.suscripcion.dias-prueba` | `30` |
 
+#### Avisos por correo
+
+Cada hora (mientras el servidor está despierto) se revisan las empresas con fecha de pago. A los administradores activos de cada empresa les llega **un** correo cuando pasa a `POR_VENCER`, otro al vencer (`EN_GRACIA`) y otro al pasar a `SOLO_LECTURA`. Cada aviso se registra en `aviso_suscripcion` (empresa, tipo y fecha "pagado hasta"), así no se repite tras un reinicio; al renovar el pago, el ciclo empieza de nuevo. Si el proveedor falla, el aviso se reintenta en la siguiente revisión. Si el servidor estuvo dormido el día exacto, el aviso sale en la siguiente revisión según el estado de ese momento.
+
+El envío usa la API HTTPS de [Brevo](https://www.brevo.com) (no SMTP). Sin clave o sin remitente no se envía nada.
+
+| Variable | Uso |
+|---|---|
+| `BREVO_API_KEY` | Clave de la API de Brevo (solo en las variables de Render, nunca en el repositorio) |
+| `CORREO_REMITENTE` | Email remitente, verificado en Brevo |
+| `CORREO_HABILITADO` | `true` por defecto; en el perfil `demo` es `false` (las empresas de prueba suelen tener emails inventados) |
+
 ---
 
 ## Empresas

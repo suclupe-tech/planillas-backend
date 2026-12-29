@@ -28,4 +28,6 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     long countByEmpresaIdAndRolNombreAndEstadoAndIdNot(Long empresaId, String rolNombre, String estado, Long id);
 
     Optional<Usuario> findFirstByEmpresaIdAndRolNombreOrderByIdAsc(Long empresaId, String rolNombre);
+
+    List<Usuario> findByEmpresaIdAndRolNombreAndEstado(Long empresaId, String rolNombre, String estado);
 }
